@@ -1579,6 +1579,8 @@ function mountLeftSidebar(ctx, configStore) {
       if (node === block) continue
       node.style.display = "none"
     }
+    // Older generations injected a New project row under Home; keep it out of view.
+    for (const node of document.querySelectorAll('[data-opencode-projects="new-project"]')) node.style.display = "none"
   }
   const observer = new MutationObserver(() => {
     if (scheduled) return
