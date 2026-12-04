@@ -242,6 +242,30 @@ function basename(path) {
   return parts[parts.length - 1] || value
 }
 
+const PROJECT_COLORS = ["#e5484d", "#f76b15", "#f2b90c", "#30a46c", "#12a594", "#0091ff", "#6e56cf", "#ab4aba", "#e93d82", "#8d8d8d"]
+
+function projectColor(project) {
+  if (project && project.color) return project.color
+  const name = String((project && project.name) || "")
+  let hash = 0
+  for (const character of name) hash = (hash * 31 + character.charCodeAt(0)) >>> 0
+  return PROJECT_COLORS[hash % PROJECT_COLORS.length]
+}
+
+function colorVars(color) {
+  return [
+    `--tab-group-pill-bg: color-mix(in srgb, ${color} 16%, transparent)`,
+    `--tab-group-pill-fg: ${color}`,
+    `--tab-group-pill-border: color-mix(in srgb, ${color} 38%, transparent)`,
+    `--tab-group-swatch: ${color}`,
+  ].join("; ")
+}
+
+function initialOf(name) {
+  const value = String(name || "").trim()
+  return value ? value[0].toUpperCase() : "?"
+}
+
 /* ------------------------------------------------------------------ i18n */
 
 const i18n = {
@@ -868,6 +892,121 @@ function renderPanel(ctx, configStore, options) {
     return box
   }
 
+  const renderCompactSession = (project, session, color) => {
+    const row = el(
+      "button",
+      {
+        type: "button",
+        class: "group/session flex h-7 w-full min-w-0 items-center gap-2 rounded-[6px] px-1.5 text-left hover:bg-v2-overlay-simple-overlay-hover",
+        onclick: () => openSession(project, session),
+      },
+      el("span", {
+        class: "flex size-4 shrink-0 items-center justify-center rounded-[4px] text-[9px] font-medium",
+        style: `background: color-mix(in srgb, ${color} 18%, transparent); color: ${color};`,
+        text: initialOf(project.name),
+      }),
+      el("span", { class: "min-w-0 flex-1 truncate text-[12px] text-v2-text-text-base", text: session.title || t("session.untitled") }),
+      el("span", { class: "shrink-0 text-[10px] tabular-nums text-v2-text-text-faint", text: relativeTime(session.time && session.time.updated) }),
+    )
+    row.addEventListener("contextmenu", (event) => {
+      event.preventDefault()
+      event.stopPropagation()
+      openMenu(sessionMenu(project, session), event.clientX, event.clientY)
+    })
+    return row
+  }
+
+  const renderCompactSessions = (project, color) => {
+    const state = sessions()[project.key]
+    const box = el("div", { class: "flex flex-col gap-0.5 pb-1 pl-1" })
+    if (!state || state.loading) {
+      box.append(hint(t("state.sessionsLoading")))
+      return box
+    }
+    if (state.error) {
+      box.append(hint(state.error, "error"))
+      box.append(
+        el(
+          "button",
+          {
+            type: "button",
+            class: "mt-1 rounded-[6px] px-1.5 py-0.5 text-[11px] text-v2-text-text-base hover:bg-v2-overlay-simple-overlay-hover",
+            onclick: () => void loadSessions(project, true),
+          },
+          el("span", { text: t("state.retry") }),
+        ),
+      )
+      return box
+    }
+    if (!state.items.length) {
+      box.append(hint(t("state.sessionsEmpty")))
+      return box
+    }
+
+    const current = config()
+    const groups = groupSessions(state.items, current, project.key)
+    for (const group of groups) {
+      if (group.custom) {
+        const header = el(
+          "div",
+          { class: "flex items-center gap-1 px-1.5 py-0.5" },
+          el("span", { class: "min-w-0 flex-1 truncate text-[10px] uppercase tracking-wide text-v2-text-text-faint", text: group.name }),
+          el("span", { class: "text-[10px] text-v2-text-text-faint", text: String(group.sessions.length) }),
+        )
+        header.append(iconButton("more", t("menu.more"), (event) => buttonAt(event, groupMenu(project, group)), "size-5"))
+        box.append(header)
+      }
+      for (const session of group.sessions) box.append(renderCompactSession(project, session, color))
+    }
+
+    box.append(
+      el(
+        "button",
+        {
+          type: "button",
+          class: "mt-0.5 flex w-full items-center gap-1 rounded-[6px] px-1.5 py-0.5 text-left text-[11px] text-v2-text-text-faint hover:text-v2-text-text-base",
+          onclick: () => void addGroup(project),
+        },
+        el("span", { class: "flex size-3 items-center justify-center", html: iconSvg("plus") }),
+        el("span", { text: t("group.add") }),
+      ),
+    )
+    return box
+  }
+
+  const renderCompactProject = (project, current, expandedSet) => {
+    const isExpanded = expandedSet.has(project.key)
+    const color = projectColor(project)
+    const box = el("div", { class: "mb-0.5" })
+    const header = el("div", {
+      "data-tab-group-header": "",
+      "data-orientation": "vertical",
+      class: "group/header relative flex h-[26px] w-full min-w-0 shrink-0 select-none items-center gap-1 rounded-[6px] pr-1 hover:bg-v2-overlay-simple-overlay-hover",
+      style: colorVars(color),
+    })
+    const main = el(
+      "button",
+      {
+        type: "button",
+        class: "flex h-full min-w-0 flex-1 items-center gap-1 rounded-[6px] px-1 text-start",
+        onclick: () => toggleProject(project),
+      },
+      el("span", { class: "flex size-4 shrink-0 items-center justify-center text-v2-icon-icon-muted", html: isExpanded ? iconSvg("chevronDown") : iconSvg("chevron") }),
+      el("span", { "data-tab-group-chip": "", class: "max-w-full min-w-0", style: "max-width: 100%; min-width: 0;" }, el("span", { class: "min-w-0 truncate", text: project.name })),
+      el("span", { class: "flex size-3.5 shrink-0 items-center justify-center text-v2-icon-icon-muted", html: iconSvg("pin") }),
+    )
+    header.append(main)
+    header.append(iconButton("more", t("menu.more"), (event) => buttonAt(event, projectMenu(project)), "size-5"))
+    header.addEventListener("contextmenu", (event) => {
+      event.preventDefault()
+      event.stopPropagation()
+      openMenu(projectMenu(project), event.clientX, event.clientY)
+    })
+    box.append(header)
+    if (isExpanded) box.append(renderCompactSessions(project, color))
+    return box
+  }
+
   const renderProject = (project, current, expandedSet) => {
     const isExpanded = expandedSet.has(project.key)
     const pinned = current.pinned.includes(project.key)
@@ -899,7 +1038,7 @@ function renderPanel(ctx, configStore, options) {
     return box
   }
 
-  const renderSection = (id, title, items, current, expandedSet, section) => {
+  const renderSection = (id, title, items, current, expandedSet, section, compact) => {
     const box = el("div", { class: "mb-1" })
     const collapsed = Boolean(current.collapsed[id])
     const header = el(
@@ -922,7 +1061,7 @@ function renderPanel(ctx, configStore, options) {
     }
     box.append(header)
     if (!collapsed) {
-      for (const project of items) box.append(renderProject(project, current, expandedSet))
+      for (const project of items) box.append(compact ? renderCompactProject(project, current, expandedSet) : renderProject(project, current, expandedSet))
     }
     return box
   }
@@ -959,10 +1098,10 @@ function renderPanel(ctx, configStore, options) {
         .filter((entry) => entry.projects.length)
       const assigned = new Set(sections.flatMap((entry) => entry.projects.map((project) => project.key)))
       const other = pinned.filter((project) => !assigned.has(project.key))
-      for (const entry of sections) list.append(renderSection(entry.section.id, entry.section.name, entry.projects, current, expandedSet, entry.section))
+      for (const entry of sections) list.append(renderSection(entry.section.id, entry.section.name, entry.projects, current, expandedSet, entry.section, true))
       if (other.length) {
-        if (sections.length) list.append(renderSection("left-other", t("section.other"), other, current, expandedSet))
-        else for (const project of other) list.append(renderProject(project, current, expandedSet))
+        if (sections.length) list.append(renderSection("left-other", t("section.other"), other, current, expandedSet, undefined, true))
+        else for (const project of other) list.append(renderCompactProject(project, current, expandedSet))
       }
       if (errorNow) list.append(hint(t("state.partial"), "error"))
       return
