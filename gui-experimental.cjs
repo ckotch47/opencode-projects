@@ -1722,8 +1722,11 @@ function mountLeftSidebar(ctx, configStore) {
       mount.querySelectorAll('[data-slot="sidebar-recent-groups"], [data-tab-group-header], [data-slot="sidebar-project-row"]'),
     ).find((node) => !node.closest("[data-opencode-projects]"))
     if (anchor) {
-      const position = block.compareDocumentPosition(anchor)
-      if (!(position & Node.DOCUMENT_POSITION_FOLLOWING)) anchor.before(block)
+      if (!block.isConnected) anchor.before(block)
+      else {
+        const position = block.compareDocumentPosition(anchor)
+        if (!(position & Node.DOCUMENT_POSITION_FOLLOWING)) anchor.before(block)
+      }
     } else if (mount.firstElementChild !== block) {
       mount.prepend(block)
     }
@@ -1763,8 +1766,12 @@ function mountLeftSidebar(ctx, configStore) {
     }
     const label = ctx.t("groups.label")
     if (groupsLabel.textContent !== label) groupsLabel.textContent = label
-    const position = groupsLabel.compareDocumentPosition(anchor)
-    if (!(position & Node.DOCUMENT_POSITION_FOLLOWING)) anchor.before(groupsLabel)
+    if (!groupsLabel.isConnected) {
+      anchor.before(groupsLabel)
+    } else {
+      const position = groupsLabel.compareDocumentPosition(anchor)
+      if (!(position & Node.DOCUMENT_POSITION_FOLLOWING)) anchor.before(groupsLabel)
+    }
   }
   const observer = new MutationObserver(() => {
     if (scheduled) return
