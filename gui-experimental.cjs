@@ -1215,18 +1215,27 @@ function renderPanel(ctx, configStore, options) {
   if (compact) {
     const collapsed = config().leftCollapsed
     headerControls.push(
-      iconButton(collapsed ? "chevron" : "chevronDown", collapsed ? t("settings.expandPinned") : t("settings.collapsePinned"), () =>
-        updateConfig((value) => setLeftCollapsed(value, !value.leftCollapsed)),
+      el(
+        "button",
+        {
+          type: "button",
+          class: "flex h-6 min-w-0 flex-1 items-center gap-1 rounded-[6px] px-1 text-left hover:bg-v2-overlay-simple-overlay-hover",
+          title: collapsed ? t("settings.expandPinned") : t("settings.collapsePinned"),
+          onclick: () => updateConfig((value) => setLeftCollapsed(value, !value.leftCollapsed)),
+        },
+        el("span", { class: "flex size-4 shrink-0 items-center justify-center text-v2-icon-icon-muted", html: collapsed ? iconSvg("chevron") : iconSvg("chevronDown") }),
+        el("span", { class: "min-w-0 flex-1 truncate text-[13px] font-medium text-v2-text-text-base", text: t("section.pinned") }),
       ),
     )
+  } else {
+    headerControls.push(
+      el("div", {
+        class: "min-w-0 flex-1 truncate px-1 text-[13px] font-medium text-v2-text-text-base",
+        text: t("panel.title"),
+      }),
+    )
   }
-  headerControls.push(
-    el("div", {
-      class: "min-w-0 flex-1 truncate px-1 text-[13px] font-medium text-v2-text-text-base",
-      text: compact ? t("section.pinned") : t("panel.title"),
-    }),
-    iconButton("refresh", t("settings.refresh"), () => void loadProjects()),
-  )
+  headerControls.push(iconButton("refresh", t("settings.refresh"), () => void loadProjects()))
   if (!compact) headerControls.push(iconButton("plus", t("settings.addSection"), () => void addSection()))
   headerControls.push(iconButton("more", t("settings.menu"), (event) => buttonAt(event, settingsMenu())))
 
