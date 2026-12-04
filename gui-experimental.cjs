@@ -1412,14 +1412,18 @@ function mountLeftSidebar(ctx, configStore) {
     const inbox = document.querySelector('[data-slot="sidebar-inbox-scroll"]')
     const mount = recent || inbox || document.querySelector('[data-slot="vertical-tabs-mount"]')
     if (!mount) return
-    if (mount.contains(block)) return
     if (recent || inbox) {
-      mount.prepend(block)
+      if (mount.firstElementChild !== block) mount.prepend(block)
       return
     }
-    const anchor = mount.querySelector('[data-slot="sidebar-recent-groups"], [data-tab-group-header], [data-slot="sidebar-project-row"]')
-    if (anchor) anchor.before(block)
-    else mount.prepend(block)
+    const anchor = Array.from(
+      mount.querySelectorAll('[data-slot="sidebar-recent-groups"], [data-tab-group-header], [data-slot="sidebar-project-row"]'),
+    ).find((node) => !node.closest("[data-opencode-projects]"))
+    if (anchor) {
+      if (block.nextElementSibling !== anchor) anchor.before(block)
+    } else if (mount.firstElementChild !== block) {
+      mount.prepend(block)
+    }
   }
   const observer = new MutationObserver(() => {
     if (scheduled) return
