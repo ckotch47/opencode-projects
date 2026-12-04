@@ -1717,7 +1717,8 @@ function mountLeftSidebar(ctx, configStore) {
       mount.querySelectorAll('[data-slot="sidebar-recent-groups"], [data-tab-group-header], [data-slot="sidebar-project-row"]'),
     ).find((node) => !node.closest("[data-opencode-projects]"))
     if (anchor) {
-      if (block.nextElementSibling !== anchor) anchor.before(block)
+      const position = block.compareDocumentPosition(anchor)
+      if (!(position & Node.DOCUMENT_POSITION_FOLLOWING)) anchor.before(block)
     } else if (mount.firstElementChild !== block) {
       mount.prepend(block)
     }
@@ -1725,10 +1726,12 @@ function mountLeftSidebar(ctx, configStore) {
   const hideStale = () => {
     for (const node of document.querySelectorAll('[data-opencode-projects="left"]')) {
       if (node === block) continue
-      node.style.display = "none"
+      if (node.style.display !== "none") node.style.display = "none"
     }
     // Older generations injected a New project row under Home; keep it out of view.
-    for (const node of document.querySelectorAll('[data-opencode-projects="new-project"]')) node.style.display = "none"
+    for (const node of document.querySelectorAll('[data-opencode-projects="new-project"]')) {
+      if (node.style.display !== "none") node.style.display = "none"
+    }
     for (const node of document.querySelectorAll('[data-opencode-projects="groups-label"]')) {
       if (node === groupsLabel) continue
       node.style.display = "none"
@@ -1754,7 +1757,8 @@ function mountLeftSidebar(ctx, configStore) {
       })
     }
     groupsLabel.textContent = ctx.t("groups.label")
-    if (groupsLabel.nextElementSibling !== anchor) anchor.before(groupsLabel)
+    const position = groupsLabel.compareDocumentPosition(anchor)
+    if (!(position & Node.DOCUMENT_POSITION_FOLLOWING)) anchor.before(groupsLabel)
   }
   const observer = new MutationObserver(() => {
     if (scheduled) return
