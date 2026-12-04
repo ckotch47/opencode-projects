@@ -1817,7 +1817,6 @@ module.exports = Plugin.define({
     ctx.add(Panel, () => ({
       id: "projects",
       region: "side",
-      width: 300,
       list: () => [{ id: "projects", title: ctx.t("panel.title") }],
       render: () => renderPanel(ctx, configStore),
     }))
