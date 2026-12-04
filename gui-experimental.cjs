@@ -1309,9 +1309,50 @@ function renderPanel(ctx, configStore, options) {
     overlay.remove()
   })
 
+  const PROJECT_COLOR_PROPS = [
+    "--tab-group-pill-bg",
+    "--tab-group-pill-fg",
+    "--tab-group-pill-border",
+    "--tab-group-swatch",
+    "--tab-group-rail",
+  ]
+  const paintedNativeGroups = new WeakSet()
+  const paintNativeGroups = (list) => {
+    const byName = new Map()
+    for (const project of list) {
+      byName.set(project.name, project)
+      const base = basename(project.directory)
+      if (!byName.has(base)) byName.set(base, project)
+    }
+    for (const group of document.querySelectorAll("[data-tab-group]")) {
+      if (group.closest("[data-opencode-projects]")) continue
+      const chip = group.querySelector("[data-tab-group-chip]")
+      const name = chip ? (chip.textContent || "").trim() : ""
+      const project = byName.get(name)
+      if (!project) {
+        if (paintedNativeGroups.has(group)) {
+          for (const prop of PROJECT_COLOR_PROPS) group.style.removeProperty(prop)
+          paintedNativeGroups.delete(group)
+        }
+        continue
+      }
+      const color = projectColor(project)
+      group.style.setProperty("--tab-group-pill-bg", `color-mix(in srgb, ${color} 16%, transparent)`)
+      group.style.setProperty("--tab-group-pill-fg", color)
+      group.style.setProperty("--tab-group-pill-border", `color-mix(in srgb, ${color} 38%, transparent)`)
+      group.style.setProperty("--tab-group-swatch", color)
+      group.style.setProperty("--tab-group-rail", `color-mix(in srgb, ${color} 55%, transparent)`)
+      paintedNativeGroups.add(group)
+    }
+  }
+
   if (stockRows) {
+    createEffect(() => {
+      paintNativeGroups(projects())
+    })
     const seenRows = new WeakSet()
     const scanStockRows = () => {
+      paintNativeGroups(projects())
       for (const row of document.querySelectorAll('[data-slot="sidebar-project-row"]')) {
         if (seenRows.has(row)) continue
         seenRows.add(row)
