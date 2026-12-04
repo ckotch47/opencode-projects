@@ -905,7 +905,7 @@ function renderPanel(ctx, configStore, options) {
     })
   }
 
-  const renderCompactSession = (project, session) => {
+  const renderNativeSession = (project, session) => {
     const row = el(
       "div",
       {
@@ -932,7 +932,7 @@ function renderPanel(ctx, configStore, options) {
     return row
   }
 
-  const renderCompactSessions = (project, color) => {
+  const renderNativeSessions = (project, color) => {
     const state = sessions()[project.key]
     const box = el("div", { "data-tab-group-items": "" })
     if (!state || state.loading) {
@@ -972,7 +972,7 @@ function renderPanel(ctx, configStore, options) {
         header.append(iconButton("more", t("menu.more"), (event) => buttonAt(event, groupMenu(project, group)), "size-5"))
         box.append(header)
       }
-      for (const session of group.sessions) box.append(renderCompactSession(project, session))
+      for (const session of group.sessions) box.append(renderNativeSession(project, session))
     }
 
     box.append(
@@ -990,7 +990,7 @@ function renderPanel(ctx, configStore, options) {
     return box
   }
 
-  const renderCompactProject = (project, current, expandedSet) => {
+  const renderNativeProject = (project, current, expandedSet, options) => {
     const isExpanded = expandedSet.has(project.key)
     const color = projectColor(project)
     const rail = `color-mix(in srgb, ${color} 55%, transparent)`
@@ -1011,6 +1011,9 @@ function renderPanel(ctx, configStore, options) {
       el("span", { "data-tab-group-chip": "", class: "max-w-full min-w-0" }, el("span", { class: "min-w-0 truncate", dir: "auto", text: project.name })),
     )
     header.append(main)
+    if (options && options.showPin && current.pinned.includes(project.key)) {
+      header.append(el("span", { class: "flex size-3.5 shrink-0 items-center justify-center text-v2-icon-icon-muted", html: iconSvg("pin") }))
+    }
     const create = iconButton("plus", t("menu.newSession"), (event) => {
       event.stopPropagation()
       void newSession(project)
@@ -1034,7 +1037,7 @@ function renderPanel(ctx, configStore, options) {
       openMenu(projectMenu(project), event.clientX, event.clientY)
     })
     box.append(header)
-    if (isExpanded) box.append(renderCompactSessions(project, color))
+    if (isExpanded) box.append(renderNativeSessions(project, color))
     return box
   }
 
@@ -1092,7 +1095,7 @@ function renderPanel(ctx, configStore, options) {
     }
     box.append(header)
     if (!collapsed) {
-      for (const project of items) box.append(compact ? renderCompactProject(project, current, expandedSet) : renderProject(project, current, expandedSet))
+      for (const project of items) box.append(renderNativeProject(project, current, expandedSet, { showPin: !compact }))
     }
     return box
   }
@@ -1132,7 +1135,7 @@ function renderPanel(ctx, configStore, options) {
       for (const entry of sections) list.append(renderSection(entry.section.id, entry.section.name, entry.projects, current, expandedSet, entry.section, true))
       if (other.length) {
         if (sections.length) list.append(renderSection("left-other", t("section.other"), other, current, expandedSet, undefined, true))
-        else for (const project of other) list.append(renderCompactProject(project, current, expandedSet))
+        else for (const project of other) list.append(renderNativeProject(project, current, expandedSet, { showPin: false }))
       }
       if (errorNow) list.append(hint(t("state.partial"), "error"))
       return
