@@ -686,21 +686,7 @@ function renderPanel(ctx, configStore, options) {
     { label: t("group.delete"), danger: true, run: () => void deleteGroupDialog(project, group) },
   ]
 
-  const sessionMenu = (project, session) => {
-    const current = config()
-    const groups = current.sessionGroups[project.key] || []
-    const items = [
-      { label: t("menu.open"), run: () => openSession(project, session) },
-      { separator: true },
-      { heading: true, label: t("group.moveSession") },
-      { label: t("group.recent"), run: () => updateConfig((value) => moveSession(value, session.key, "")) },
-    ]
-    for (const group of groups) {
-      items.push({ label: group.name, run: () => updateConfig((value) => moveSession(value, session.key, group.id)) })
-    }
-    items.push({ separator: true }, { label: t("group.add"), run: () => void addGroup(project) })
-    return items
-  }
+  const sessionMenu = (project, session) => [{ label: t("menu.open"), run: () => openSession(project, session) }]
 
   const settingsMenu = () => {
     const current = config()
@@ -712,15 +698,6 @@ function renderPanel(ctx, configStore, options) {
         },
         { label: t("settings.hideLeft"), run: () => updateConfig((value) => setLeft(value, false)) },
         { label: t("settings.openPanel"), run: () => openProjects(ctx) },
-        { separator: true },
-        {
-          label: current.show.recent ? t("settings.hideRecent") : t("settings.showRecent"),
-          run: () => updateConfig((value) => setShow(value, "recent", !value.show.recent)),
-        },
-        {
-          label: current.show.groups ? t("settings.hideGroups") : t("settings.showGroups"),
-          run: () => updateConfig((value) => setShow(value, "groups", !value.show.groups)),
-        },
         { separator: true },
         { label: t("settings.ide", { app: current.ide || t("settings.ideAuto") }), run: () => void setIdeDialog() },
         { label: t("settings.addSection"), run: () => void addSection() },
@@ -736,14 +713,6 @@ function renderPanel(ctx, configStore, options) {
       {
         label: current.show.pinned ? t("settings.hidePinned") : t("settings.showPinned"),
         run: () => updateConfig((value) => setShow(value, "pinned", !value.show.pinned)),
-      },
-      {
-        label: current.show.recent ? t("settings.hideRecent") : t("settings.showRecent"),
-        run: () => updateConfig((value) => setShow(value, "recent", !value.show.recent)),
-      },
-      {
-        label: current.show.groups ? t("settings.hideGroups") : t("settings.showGroups"),
-        run: () => updateConfig((value) => setShow(value, "groups", !value.show.groups)),
       },
       {
         label: current.show.empty ? t("settings.hideEmpty") : t("settings.showEmpty"),
@@ -960,34 +929,7 @@ function renderPanel(ctx, configStore, options) {
       return box
     }
 
-    const current = config()
-    const groups = groupSessions(state.items, current, project.key)
-    for (const group of groups) {
-      if (group.custom) {
-        const header = el(
-          "div",
-          { class: "flex items-center gap-1 px-1.5 py-0.5" },
-          el("span", { class: "min-w-0 flex-1 truncate text-[10px] uppercase tracking-wide text-v2-text-text-faint", text: group.name }),
-          el("span", { class: "text-[10px] text-v2-text-text-faint", text: String(group.sessions.length) }),
-        )
-        header.append(iconButton("more", t("menu.more"), (event) => buttonAt(event, groupMenu(project, group)), "size-5"))
-        box.append(header)
-      }
-      for (const session of group.sessions) box.append(renderNativeSession(project, session))
-    }
-
-    box.append(
-      el(
-        "button",
-        {
-          type: "button",
-          class: "mt-0.5 flex w-full items-center gap-1 rounded-[6px] px-1.5 py-0.5 text-left text-[11px] text-v2-text-text-faint hover:text-v2-text-text-base",
-          onclick: () => void addGroup(project),
-        },
-        el("span", { class: "flex size-3 items-center justify-center", html: iconSvg("plus") }),
-        el("span", { text: t("group.add") }),
-      ),
-    )
+    for (const session of state.items) box.append(renderNativeSession(project, session))
     return box
   }
 
