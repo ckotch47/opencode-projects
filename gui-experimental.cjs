@@ -538,7 +538,7 @@ function renderPanel(ctx, configStore, options) {
     try {
       const active = await project.server.client.session.list({ project: project.id, limit: 30, order: "desc" })
       let data = active.data
-      if (config().show.archived) {
+      if (!compact && config().show.archived) {
         try {
           const archived = await project.server.client.session.list({ project: project.id, archived: true, limit: 30, order: "desc" })
           data = [...data, ...archived.data]
@@ -763,13 +763,6 @@ function renderPanel(ctx, configStore, options) {
         },
         { label: t("settings.hideLeft"), run: () => updateConfig((value) => setLeft(value, false)) },
         { label: t("settings.openPanel"), run: () => openProjects(ctx) },
-        {
-          label: current.show.archived ? t("settings.hideArchived") : t("settings.showArchived"),
-          run: () => {
-            updateConfig((value) => setShow(value, "archived", !value.show.archived))
-            refreshExpandedSessions()
-          },
-        },
         { separator: true },
         { label: t("settings.ide", { app: current.ide || t("settings.ideAuto") }), run: () => void setIdeDialog() },
         { label: t("settings.addSection"), run: () => void addSection() },
@@ -1016,7 +1009,7 @@ function renderPanel(ctx, configStore, options) {
       else active.push(session)
     }
     for (const session of active) box.append(renderNativeSession(project, session))
-    if (archived.length) {
+    if (archived.length && !compact) {
       box.append(el("div", { class: "px-1.5 pb-0.5 pt-1 text-[10px] uppercase tracking-wide text-v2-text-text-faint", text: t("session.archived") }))
       for (const session of archived) box.append(renderNativeSession(project, session, true))
     }
