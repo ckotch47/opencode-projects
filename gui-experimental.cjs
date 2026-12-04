@@ -912,6 +912,7 @@ function renderPanel(ctx, configStore, options) {
         "data-titlebar-tab": "",
         "data-slot": "titlebar-tab-item",
         class: "group relative flex h-7 w-full min-w-0 select-none flex-row items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-[6px] px-1.5 [container-type:inline-size]",
+        style: "--tab-base: transparent;",
         role: "button",
         tabindex: "0",
         title: session.title || t("session.untitled"),
