@@ -1022,7 +1022,6 @@ function renderPanel(ctx, configStore, options) {
     })
     return row
   }
-  }
 
   const renderNativeSessions = (project, color) => {
     const state = sessions()[project.key]
