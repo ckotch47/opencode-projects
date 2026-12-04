@@ -1597,10 +1597,6 @@ function mountLeftSidebar(ctx, configStore) {
     })
   })
   observer.observe(document.body, { childList: true, subtree: true })
-  createEffect(() => {
-    enabled()
-    ensure()
-  })
   onCleanup(() => {
     observer.disconnect()
     block.remove()
