@@ -275,6 +275,7 @@ function initialOf(name) {
 const i18n = {
   en: {
     "panel.title": "Projects",
+    "groups.label": "Groups",
     "command.title": "Open Projects",
     "settings.page.title": "Projects",
     "settings.page.description": "Left sidebar, tab groups and session behavior.",
@@ -368,6 +369,7 @@ const i18n = {
   },
   ru: {
     "panel.title": "Проекты",
+    "groups.label": "Группы",
     "command.title": "Открыть проекты",
     "settings.page.title": "Проекты",
     "settings.page.description": "Левая панель, группы вкладок и сессии.",
@@ -1693,6 +1695,32 @@ function mountLeftSidebar(ctx, configStore) {
     }
     // Older generations injected a New project row under Home; keep it out of view.
     for (const node of document.querySelectorAll('[data-opencode-projects="new-project"]')) node.style.display = "none"
+    for (const node of document.querySelectorAll('[data-opencode-projects="groups-label"]')) {
+      if (node === groupsLabel) continue
+      node.style.display = "none"
+    }
+  }
+  let groupsLabel
+  const ensureGroupsLabel = () => {
+    if (!parseConfig(configStore.value && configStore.value.data).left) {
+      if (groupsLabel) groupsLabel.remove()
+      return
+    }
+    const container = document.querySelector('[data-slot="sidebar-recent-groups"]')
+    const firstGroup = Array.from(document.querySelectorAll('[data-tab-group-header]')).find((node) => !node.closest("[data-opencode-projects]"))
+    const anchor = container || firstGroup
+    if (!anchor) {
+      if (groupsLabel) groupsLabel.remove()
+      return
+    }
+    if (!groupsLabel) {
+      groupsLabel = el("div", {
+        "data-opencode-projects": "groups-label",
+        class: "px-1.5 pb-1 pt-2 text-[10px] font-medium uppercase tracking-wide text-v2-text-text-faint",
+      })
+    }
+    groupsLabel.textContent = ctx.t("groups.label")
+    if (groupsLabel.nextElementSibling !== anchor) anchor.before(groupsLabel)
   }
   const observer = new MutationObserver(() => {
     if (scheduled) return
@@ -1701,13 +1729,16 @@ function mountLeftSidebar(ctx, configStore) {
       scheduled = false
       hideStale()
       ensure()
+      ensureGroupsLabel()
     })
   })
   observer.observe(document.body, { childList: true, subtree: true })
   hideStale()
+  ensureGroupsLabel()
   onCleanup(() => {
     observer.disconnect()
     block.remove()
+    if (groupsLabel) groupsLabel.remove()
   })
 }
 
