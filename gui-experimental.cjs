@@ -491,6 +491,7 @@ function renderPanel(ctx, configStore, options) {
             name: project.name || basename(project.canonical),
             directory: project.canonical,
             color: project.icon && project.icon.color ? project.icon.color : undefined,
+            icon: project.icon,
             server,
           })
         }
@@ -892,22 +893,38 @@ function renderPanel(ctx, configStore, options) {
     return box
   }
 
-  const renderCompactSession = (project, session, color) => {
+  const renderProjectAvatar = (project) => {
+    const icon = project.icon && (project.icon.override || project.icon.url)
+    if (icon) return el("img", { src: icon, alt: "", class: "size-4 shrink-0 rounded-[3px] object-cover" })
+    const color = projectColor(project)
+    return el("span", {
+      class: "flex size-4 shrink-0 items-center justify-center rounded-[3px] text-[9px] font-medium",
+      style: `background: color-mix(in srgb, ${color} 18%, transparent); color: ${color};`,
+      text: initialOf(project.name),
+    })
+  }
+
+  const renderCompactSession = (project, session) => {
     const row = el(
-      "button",
+      "div",
       {
-        type: "button",
-        class: "group/session flex h-7 w-full min-w-0 items-center gap-2 rounded-[6px] px-1.5 text-left hover:bg-v2-overlay-simple-overlay-hover",
+        "data-titlebar-tab": "",
+        "data-slot": "titlebar-tab-item",
+        class: "group relative flex h-7 w-full min-w-0 select-none flex-row items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-[6px] px-1.5 [container-type:inline-size]",
+        role: "button",
+        tabindex: "0",
+        title: session.title || t("session.untitled"),
         onclick: () => openSession(project, session),
       },
-      el("span", {
-        class: "flex size-4 shrink-0 items-center justify-center rounded-[4px] text-[9px] font-medium",
-        style: `background: color-mix(in srgb, ${color} 18%, transparent); color: ${color};`,
-        text: initialOf(project.name),
-      }),
-      el("span", { class: "min-w-0 flex-1 truncate text-[12px] text-v2-text-text-base", text: session.title || t("session.untitled") }),
+      el("span", { class: "relative flex size-4 shrink-0 items-center justify-center" }, renderProjectAvatar(project)),
+      el("span", { "data-titlebar-tab-title": "", class: "min-w-0 flex-1 overflow-hidden text-clip whitespace-nowrap outline-none leading-4", text: session.title || t("session.untitled") }),
       el("span", { class: "shrink-0 text-[10px] tabular-nums text-v2-text-text-faint", text: relativeTime(session.time && session.time.updated) }),
     )
+    row.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return
+      event.preventDefault()
+      openSession(project, session)
+    })
     row.addEventListener("contextmenu", (event) => {
       event.preventDefault()
       event.stopPropagation()
@@ -956,7 +973,7 @@ function renderPanel(ctx, configStore, options) {
         header.append(iconButton("more", t("menu.more"), (event) => buttonAt(event, groupMenu(project, group)), "size-5"))
         box.append(header)
       }
-      for (const session of group.sessions) box.append(renderCompactSession(project, session, color))
+      for (const session of group.sessions) box.append(renderCompactSession(project, session))
     }
 
     box.append(
@@ -981,21 +998,20 @@ function renderPanel(ctx, configStore, options) {
     const header = el("div", {
       "data-tab-group-header": "",
       "data-orientation": "vertical",
-      class: "group/header relative flex h-[26px] w-full min-w-0 shrink-0 select-none items-center gap-1 rounded-[6px] pr-1 hover:bg-v2-overlay-simple-overlay-hover",
+      class: "group/group-row relative flex w-full min-w-0 shrink-0 select-none items-center gap-1.5 rounded-[6px]",
       style: colorVars(color),
     })
     const main = el(
       "button",
       {
         type: "button",
-        class: "flex h-full min-w-0 flex-1 items-center gap-1 rounded-[6px] px-1 text-start",
+        class: "flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-[6px] text-start focus-visible:-outline-offset-2",
         onclick: () => toggleProject(project),
       },
-      el("span", { class: "flex size-4 shrink-0 items-center justify-center text-v2-icon-icon-muted", html: isExpanded ? iconSvg("chevronDown") : iconSvg("chevron") }),
-      el("span", { "data-tab-group-chip": "", class: "max-w-full min-w-0", style: "max-width: 100%; min-width: 0;" }, el("span", { class: "min-w-0 truncate", text: project.name })),
-      el("span", { class: "flex size-3.5 shrink-0 items-center justify-center text-v2-icon-icon-muted", html: iconSvg("pin") }),
+      el("span", { "data-tab-group-chip": "", class: "max-w-full min-w-0" }, el("span", { class: "min-w-0 truncate", dir: "auto", text: project.name })),
     )
     header.append(main)
+    header.append(el("span", { class: "flex size-3.5 shrink-0 items-center justify-center text-v2-icon-icon-muted", html: iconSvg("pin") }))
     header.append(iconButton("more", t("menu.more"), (event) => buttonAt(event, projectMenu(project)), "size-5"))
     header.addEventListener("contextmenu", (event) => {
       event.preventDefault()
