@@ -23,6 +23,8 @@ const DEFAULTS = {
   show: { pinned: true, recent: true, groups: true, empty: true },
   collapsed: {},
   ide: "",
+  left: true,
+  leftCollapsed: false,
 }
 
 let idCounter = 0
@@ -88,6 +90,8 @@ function normalizeConfig(raw) {
     },
     collapsed,
     ide: typeof data.ide === "string" ? data.ide : "",
+    left: data.left !== false,
+    leftCollapsed: data.leftCollapsed === true,
   }
 }
 
@@ -184,6 +188,14 @@ function setShow(config, key, value) {
 
 function setIde(config, ide) {
   return { ...config, ide: String(ide || "").trim() }
+}
+
+function setLeft(config, value) {
+  return { ...config, left: value !== false }
+}
+
+function setLeftCollapsed(config, value) {
+  return { ...config, leftCollapsed: value === true }
 }
 
 /**
@@ -284,6 +296,13 @@ const i18n = {
     "settings.ideAuto": "auto",
     "settings.addSection": "New section…",
     "settings.refresh": "Refresh",
+    "settings.hideLeft": "Hide pinned block",
+    "settings.showLeft": "Show pinned block",
+    "settings.collapsePinned": "Collapse pinned",
+    "settings.expandPinned": "Expand pinned",
+    "settings.openPanel": "Open full panel",
+    "left.empty": "Right-click a project below to pin it",
+    "section.other": "Other",
     "ide.title": "IDE command",
     "ide.description": "App name or path, for example code, cursor, zed.",
     "toast.failed": "Could not do that",
@@ -347,6 +366,13 @@ const i18n = {
     "settings.ideAuto": "авто",
     "settings.addSection": "Новая секция…",
     "settings.refresh": "Обновить",
+    "settings.hideLeft": "Скрыть блок Pinned",
+    "settings.showLeft": "Показать блок Pinned",
+    "settings.collapsePinned": "Свернуть Pinned",
+    "settings.expandPinned": "Развернуть Pinned",
+    "settings.openPanel": "Открыть полную панель",
+    "left.empty": "ПКМ по проекту ниже, чтобы закрепить",
+    "section.other": "Другие",
     "ide.title": "Команда IDE",
     "ide.description": "Имя приложения или путь, например code, cursor, zed.",
     "toast.failed": "Не получилось",
@@ -401,7 +427,9 @@ function messageOf(cause) {
   return cause && cause.message ? String(cause.message) : String(cause)
 }
 
-function renderPanel(ctx, configStore) {
+function renderPanel(ctx, configStore, options) {
+  const compact = Boolean(options && options.compact)
+  const stockRows = Boolean(options && options.stockRows)
   const t = ctx.t
   const config = () => parseConfig(configStore.value && configStore.value.data)
   const updateConfig = (mutator) => {
@@ -650,7 +678,35 @@ function renderPanel(ctx, configStore) {
 
   const settingsMenu = () => {
     const current = config()
+    if (compact) {
+      return [
+        {
+          label: current.leftCollapsed ? t("settings.expandPinned") : t("settings.collapsePinned"),
+          run: () => updateConfig((value) => setLeftCollapsed(value, !value.leftCollapsed)),
+        },
+        { label: t("settings.hideLeft"), run: () => updateConfig((value) => setLeft(value, false)) },
+        { label: t("settings.openPanel"), run: () => openProjects(ctx) },
+        { separator: true },
+        {
+          label: current.show.recent ? t("settings.hideRecent") : t("settings.showRecent"),
+          run: () => updateConfig((value) => setShow(value, "recent", !value.show.recent)),
+        },
+        {
+          label: current.show.groups ? t("settings.hideGroups") : t("settings.showGroups"),
+          run: () => updateConfig((value) => setShow(value, "groups", !value.show.groups)),
+        },
+        { separator: true },
+        { label: t("settings.ide", { app: current.ide || t("settings.ideAuto") }), run: () => void setIdeDialog() },
+        { label: t("settings.addSection"), run: () => void addSection() },
+        { label: t("settings.refresh"), run: () => void loadProjects() },
+      ]
+    }
     return [
+      {
+        label: current.left ? t("settings.hideLeft") : t("settings.showLeft"),
+        run: () => updateConfig((value) => setLeft(value, !value.left)),
+      },
+      { separator: true },
       {
         label: current.show.pinned ? t("settings.hidePinned") : t("settings.showPinned"),
         run: () => updateConfig((value) => setShow(value, "pinned", !value.show.pinned)),
@@ -871,17 +927,46 @@ function renderPanel(ctx, configStore) {
     return box
   }
 
-  const list = el("div", { class: "min-h-0 flex-1 overflow-y-auto px-1 pb-2" })
+  const list = el("div", { class: "min-h-0 flex-1 overflow-y-auto px-1 pb-2", style: "min-height: 0; flex: 1; overflow-y: auto;" })
 
   createEffect(() => {
     const current = config()
     const all = projects()
-    const q = query().trim().toLowerCase()
+    const q = compact ? "" : query().trim().toLowerCase()
     const expandedSet = expanded()
     const loadingNow = loading()
     const errorNow = error()
 
     list.replaceChildren()
+
+    if (compact) {
+      if (!current.left || current.leftCollapsed) return
+      if (loadingNow && !all.length) {
+        list.append(hint(t("state.loading")))
+        return
+      }
+      if (!all.length && errorNow) {
+        list.append(errorBlock(errorNow))
+        return
+      }
+      const pinned = all.filter((project) => current.pinned.includes(project.key))
+      if (!pinned.length) {
+        list.append(hint(t("left.empty")))
+        return
+      }
+      const sections = current.sections
+        .map((section) => ({ section, projects: pinned.filter((project) => current.projectSection[project.key] === section.id) }))
+        .filter((entry) => entry.projects.length)
+      const assigned = new Set(sections.flatMap((entry) => entry.projects.map((project) => project.key)))
+      const other = pinned.filter((project) => !assigned.has(project.key))
+      for (const entry of sections) list.append(renderSection(entry.section.id, entry.section.name, entry.projects, current, expandedSet, entry.section))
+      if (other.length) {
+        if (sections.length) list.append(renderSection("left-other", t("section.other"), other, current, expandedSet))
+        else for (const project of other) list.append(renderProject(project, current, expandedSet))
+      }
+      if (errorNow) list.append(hint(t("state.partial"), "error"))
+      return
+    }
 
     if (loadingNow && !all.length) {
       list.append(hint(t("state.loading")))
@@ -910,25 +995,39 @@ function renderPanel(ctx, configStore) {
     if (errorNow) list.append(hint(t("state.partial"), "error"))
   })
 
-  const search = el("input", {
-    class: "h-7 w-full rounded-[6px] bg-v2-overlay-simple-overlay-hover px-2 text-[13px] text-v2-text-text-base placeholder:text-v2-text-text-faint focus:outline-none",
-    placeholder: t("search.placeholder"),
-    spellcheck: "false",
-  })
-  search.addEventListener("input", () => setQuery(search.value))
+  const search = compact
+    ? undefined
+    : el("input", {
+        class: "h-7 w-full rounded-[6px] bg-v2-overlay-simple-overlay-hover px-2 text-[13px] text-v2-text-text-base placeholder:text-v2-text-text-faint focus:outline-none",
+        placeholder: t("search.placeholder"),
+        spellcheck: "false",
+      })
+  if (search) search.addEventListener("input", () => setQuery(search.value))
+
+  const headerControls = []
+  if (compact) {
+    const collapsed = config().leftCollapsed
+    headerControls.push(
+      iconButton(collapsed ? "chevron" : "chevronDown", collapsed ? t("settings.expandPinned") : t("settings.collapsePinned"), () =>
+        updateConfig((value) => setLeftCollapsed(value, !value.leftCollapsed)),
+      ),
+    )
+  }
+  headerControls.push(
+    el("div", {
+      class: "min-w-0 flex-1 truncate px-1 text-[13px] font-medium text-v2-text-text-base",
+      text: compact ? t("section.pinned") : t("panel.title"),
+    }),
+    iconButton("refresh", t("settings.refresh"), () => void loadProjects()),
+    iconButton("plus", t("settings.addSection"), () => void addSection()),
+    iconButton("more", t("settings.menu"), (event) => buttonAt(event, settingsMenu())),
+  )
 
   const header = el(
     "div",
-    { class: "flex shrink-0 flex-col gap-1.5 px-2 pb-1 pt-2" },
-    el(
-      "div",
-      { class: "flex items-center gap-1" },
-      el("div", { class: "min-w-0 flex-1 truncate px-1 text-[13px] font-medium text-v2-text-text-base", text: t("panel.title") }),
-      iconButton("refresh", t("settings.refresh"), () => void loadProjects()),
-      iconButton("plus", t("settings.addSection"), () => void addSection()),
-      iconButton("more", t("settings.menu"), (event) => buttonAt(event, settingsMenu())),
-    ),
-    search,
+    { class: compact ? "flex shrink-0 flex-col gap-1 px-0.5 pb-1 pt-0.5" : "flex shrink-0 flex-col gap-1.5 px-2 pb-1 pt-2", style: "flex-shrink: 0;" },
+    el("div", { class: "flex items-center gap-1" }, ...headerControls),
+    search || null,
   )
 
   const menuBox = el("div", {
@@ -997,7 +1096,45 @@ function renderPanel(ctx, configStore) {
     overlay.remove()
   })
 
-  const root = el("div", { class: "flex h-full min-h-0 flex-col" }, header, list)
+  if (stockRows) {
+    const seenRows = new WeakSet()
+    const scanStockRows = () => {
+      for (const row of document.querySelectorAll('[data-slot="sidebar-project-row"]')) {
+        if (seenRows.has(row)) continue
+        seenRows.add(row)
+        row.addEventListener("contextmenu", (event) => {
+          const button = row.querySelector("button")
+          const text = ((button && button.textContent) || row.textContent || "").trim()
+          if (!text) return
+          const matches = projects().filter((project) => project.name === text || basename(project.directory) === text)
+          if (!matches.length) return
+          event.preventDefault()
+          event.stopPropagation()
+          openMenu(projectMenu(matches[0]), event.clientX, event.clientY)
+        }, true)
+      }
+    }
+    let scanScheduled = false
+    const scheduleScan = () => {
+      if (scanScheduled) return
+      scanScheduled = true
+      requestAnimationFrame(() => {
+        scanScheduled = false
+        scanStockRows()
+      })
+    }
+    const stockObserver = new MutationObserver(scheduleScan)
+    stockObserver.observe(document.body, { childList: true, subtree: true })
+    scanStockRows()
+    onCleanup(() => stockObserver.disconnect())
+  }
+
+  const root = el("div", { class: compact ? "flex max-h-[45vh] min-h-0 shrink-0 flex-col" : "flex h-full min-h-0 flex-col", style: compact ? "display: flex; flex-direction: column; max-height: 45vh; min-height: 0; flex-shrink: 0;" : "display: flex; flex-direction: column; height: 100%; min-height: 0;" }, header, list)
+  if (compact) {
+    createEffect(() => {
+      root.style.display = config().left ? "flex" : "none"
+    })
+  }
   return root
 }
 
@@ -1012,6 +1149,35 @@ function openProjects(ctx) {
   const key = `${ctx.id}:projects`
   if (!ctx.layout.side.opened(session)) ctx.layout.side.toggle(session)
   ctx.layout.open(key, session, { tab: "select" })
+}
+
+function mountLeftSidebar(ctx, configStore) {
+  const block = renderPanel(ctx, configStore, { compact: true, stockRows: true })
+  block.setAttribute("data-opencode-projects", "left")
+
+  let scheduled = false
+  const ensure = () => {
+    const mount =
+      document.querySelector('[data-slot="sidebar-recent"] [data-scrollable]') ||
+      document.querySelector('[data-slot="sidebar-inbox-scroll"]') ||
+      document.querySelector('[data-slot="vertical-tabs-mount"]')
+    if (!mount) return
+    if (!mount.contains(block)) mount.prepend(block)
+  }
+  const observer = new MutationObserver(() => {
+    if (scheduled) return
+    scheduled = true
+    requestAnimationFrame(() => {
+      scheduled = false
+      ensure()
+    })
+  })
+  observer.observe(document.body, { childList: true, subtree: true })
+  ensure()
+  onCleanup(() => {
+    observer.disconnect()
+    block.remove()
+  })
 }
 
 module.exports = Plugin.define({
@@ -1030,7 +1196,7 @@ module.exports = Plugin.define({
       id: "projects",
       region: "side",
       width: 300,
-      list: () => [{ id: "projects", title: ctx.t("panel.title"), pinned: true, closable: false, draggable: false }],
+      list: () => [{ id: "projects", title: ctx.t("panel.title") }],
       render: () => renderPanel(ctx, configStore),
     }))
 
@@ -1051,6 +1217,8 @@ module.exports = Plugin.define({
       icon: "folder",
       run: () => openProjects(ctx),
     }))
+
+    mountLeftSidebar(ctx, configStore)
   },
 })
 
@@ -1072,6 +1240,8 @@ module.exports.__test = {
   toggleCollapsed,
   setShow,
   setIde,
+  setLeft,
+  setLeftCollapsed,
   groupProjects,
   groupSessions,
   basename,

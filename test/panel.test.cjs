@@ -201,6 +201,18 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
   assert.strictEqual(opened.length, 1)
   assert.deepStrictEqual(opened[0], { server: "sidecar", id: "s1" }, "session should open")
 
+
+  // compact pinned block for the left sidebar
+  const pinnedConfig = {
+    value: { data: JSON.stringify({ pinned: ["sidecar\u0000p1"] }) },
+    set(next) { this.value = next },
+  }
+  const compactRoot = helpers.renderPanel(ctx, pinnedConfig, { compact: true })
+  assert.ok(textOf(compactRoot).includes("Закреплённые"), "compact title is missing")
+  await sleep(50)
+  assert.ok(textOf(compactRoot).includes("alpha"), `pinned project is missing: ${textOf(compactRoot)}`)
+  assert.ok(!textOf(compactRoot).includes("beta"), "compact block must not list unpinned projects")
+
   console.log("OK opencode-projects panel")
   process.exit(0)
 })().catch((error) => {
