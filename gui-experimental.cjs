@@ -987,21 +987,29 @@ function renderPanel(ctx, configStore, options) {
   }
 
   const renderNativeSession = (project, session, archived) => {
+    const title = session.title || t("session.untitled")
     const row = el(
       "div",
       {
-        "data-titlebar-tab": "",
-        "data-slot": "titlebar-tab-item",
-        class: "group relative flex h-7 w-full min-w-0 select-none flex-row items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-[6px] px-1.5 [container-type:inline-size]",
-        style: "--tab-base: transparent;",
+        class: "group/session flex h-7 w-full min-w-0 cursor-default select-none items-center rounded-[6px] px-1.5 text-[13px] leading-4 text-v2-text-text-base hover:bg-v2-overlay-simple-overlay-hover",
         role: "button",
         tabindex: "0",
-        title: session.title || t("session.untitled"),
-        onclick: () => openSession(project, session),
+        title,
       },
-      el("span", { "data-slot": "tab-title", class: "min-w-0 flex-1 truncate text-[13px] leading-4 text-v2-text-text-base", text: session.title || t("session.untitled") }),
+      el("span", { class: "min-w-0 flex-1 truncate", text: title }),
     )
     if (archived) row.style.opacity = "0.65"
+    let last = 0
+    const open = () => {
+      const now = Date.now()
+      if (now - last < 250) return
+      last = now
+      openSession(project, session)
+    }
+    row.addEventListener("pointerup", (event) => {
+      if (event.button === 0) open()
+    })
+    row.addEventListener("click", open)
     row.addEventListener("keydown", (event) => {
       if (event.key !== "Enter" && event.key !== " ") return
       event.preventDefault()
@@ -1013,6 +1021,7 @@ function renderPanel(ctx, configStore, options) {
       openMenu(sessionMenu(project, session), event.clientX, event.clientY)
     })
     return row
+  }
   }
 
   const renderNativeSessions = (project, color) => {
