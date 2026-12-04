@@ -999,7 +999,7 @@ function renderPanel(ctx, configStore, options) {
         title: session.title || t("session.untitled"),
         onclick: () => openSession(project, session),
       },
-      el("span", { "data-titlebar-tab-title": "", class: "min-w-0 flex-1 overflow-hidden text-clip whitespace-nowrap outline-none leading-4", text: session.title || t("session.untitled") }),
+      el("span", { "data-slot": "tab-title", class: "min-w-0 flex-1 truncate text-[13px] leading-4 text-v2-text-text-base", text: session.title || t("session.untitled") }),
     )
     if (archived) row.style.opacity = "0.65"
     row.addEventListener("keydown", (event) => {
