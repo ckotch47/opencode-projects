@@ -1035,21 +1035,54 @@ function renderPanel(ctx, configStore, options) {
     style:
       "box-shadow: var(--v2-elevation-overlay); background: var(--v2-background-bg-layer-01); color: var(--v2-text-text-base); border-color: var(--v2-border-border-base);",
   })
-  const overlay = el("div", { class: "fixed inset-0 z-[2147482999]", style: "display: none;" })
+  const overlay = el("div", {
+    class: "fixed inset-0 z-[2147482999]",
+    popover: "manual",
+    style:
+      "position: fixed; inset: 0; margin: 0; padding: 0; border: 0; max-width: none; max-height: none; width: 100vw; height: 100vh; background: transparent;",
+  })
   overlay.append(menuBox)
   overlay.addEventListener("mousedown", (event) => {
     if (event.target === overlay) setMenu(undefined)
   })
   document.body.append(overlay)
 
+  const canPopover = typeof overlay.showPopover === "function"
+  if (!canPopover) overlay.style.display = "none"
+  const showOverlay = () => {
+    if (canPopover) {
+      try {
+        overlay.showPopover()
+      } catch {
+        // Already open or not connected.
+      }
+    } else {
+      overlay.style.display = "block"
+    }
+  }
+  const hideOverlay = () => {
+    if (canPopover) {
+      try {
+        overlay.hidePopover()
+      } catch {
+        // Already closed.
+      }
+    } else {
+      overlay.style.display = "none"
+    }
+  }
+  overlay.addEventListener("toggle", (event) => {
+    if (event.newState === "closed" && menu()) setMenu(undefined)
+  })
+
   createEffect(() => {
     const current = menu()
     if (!current) {
-      overlay.style.display = "none"
+      hideOverlay()
       menuBox.replaceChildren()
       return
     }
-    overlay.style.display = "block"
+    showOverlay()
     menuBox.replaceChildren()
     for (const item of current.items) {
       if (item.separator) {
@@ -1080,6 +1113,7 @@ function renderPanel(ctx, configStore, options) {
     menuBox.style.left = `${current.x}px`
     menuBox.style.top = `${current.y}px`
     const rect = menuBox.getBoundingClientRect()
+    if (rect.left < 8) menuBox.style.left = "8px"
     if (rect.right > window.innerWidth - 8) menuBox.style.left = `${Math.max(8, window.innerWidth - rect.width - 8)}px`
     if (rect.bottom > window.innerHeight - 8) menuBox.style.top = `${Math.max(8, window.innerHeight - rect.height - 8)}px`
   })
@@ -1157,12 +1191,18 @@ function mountLeftSidebar(ctx, configStore) {
 
   let scheduled = false
   const ensure = () => {
-    const mount =
-      document.querySelector('[data-slot="sidebar-recent"] [data-scrollable]') ||
-      document.querySelector('[data-slot="sidebar-inbox-scroll"]') ||
-      document.querySelector('[data-slot="vertical-tabs-mount"]')
+    const recent = document.querySelector('[data-slot="sidebar-recent"] [data-scrollable]')
+    const inbox = document.querySelector('[data-slot="sidebar-inbox-scroll"]')
+    const mount = recent || inbox || document.querySelector('[data-slot="vertical-tabs-mount"]')
     if (!mount) return
-    if (!mount.contains(block)) mount.prepend(block)
+    if (mount.contains(block)) return
+    if (recent || inbox) {
+      mount.prepend(block)
+      return
+    }
+    const anchor = mount.querySelector('[data-slot="sidebar-recent-groups"], [data-tab-group-header], [data-slot="sidebar-project-row"]')
+    if (anchor) anchor.before(block)
+    else mount.prepend(block)
   }
   const observer = new MutationObserver(() => {
     if (scheduled) return
