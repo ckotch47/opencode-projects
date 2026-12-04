@@ -42,7 +42,6 @@ assert.deepStrictEqual(empty.show, { pinned: true, recent: true, groups: true, e
 assert.strictEqual(empty.left, true)
 assert.strictEqual(empty.leftCollapsed, false)
 assert.strictEqual(empty.recolor, true)
-assert.strictEqual(empty.newProject, true)
 assert.strictEqual(t.setLeft(empty, false).left, false)
 assert.strictEqual(t.setLeftCollapsed(empty, true).leftCollapsed, true)
 assert.deepStrictEqual(t.parseConfig("not json").pinned, [])

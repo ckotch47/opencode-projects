@@ -26,7 +26,6 @@ const DEFAULTS = {
   left: true,
   leftCollapsed: false,
   recolor: true,
-  newProject: true,
 }
 
 let idCounter = 0
@@ -96,7 +95,6 @@ function normalizeConfig(raw) {
     left: data.left !== false,
     leftCollapsed: data.leftCollapsed === true,
     recolor: data.recolor !== false,
-    newProject: data.newProject !== false,
   }
 }
 
@@ -278,8 +276,6 @@ const i18n = {
   en: {
     "panel.title": "Projects",
     "command.title": "Open Projects",
-    "project.new": "New project",
-    "project.pick": "Open a project folder",
     "settings.page.title": "Projects",
     "settings.page.description": "Left sidebar, tab groups and session behavior.",
     "settings.section.sidebar": "Left sidebar",
@@ -287,8 +283,6 @@ const i18n = {
     "settings.section.sessions": "Sessions",
     "settings.left.title": "Pinned block",
     "settings.left.description": "Show pinned projects in the left sidebar.",
-    "settings.newProject.title": "New project row",
-    "settings.newProject.description": "Show a New project action under Home.",
     "settings.recolor.title": "Recolor tab groups",
     "settings.recolor.description": "Use project colors for the built-in tab groups.",
     "settings.archived.title": "Show archived sessions",
@@ -375,8 +369,6 @@ const i18n = {
   ru: {
     "panel.title": "Проекты",
     "command.title": "Открыть проекты",
-    "project.new": "Новый проект",
-    "project.pick": "Открыть папку проекта",
     "settings.page.title": "Проекты",
     "settings.page.description": "Левая панель, группы вкладок и сессии.",
     "settings.section.sidebar": "Левая панель",
@@ -384,8 +376,6 @@ const i18n = {
     "settings.section.sessions": "Сессии",
     "settings.left.title": "Блок Pinned",
     "settings.left.description": "Показывать закреплённые проекты в левой панели.",
-    "settings.newProject.title": "Строка «Новый проект»",
-    "settings.newProject.description": "Показывать действие «Новый проект» под Home.",
     "settings.recolor.title": "Перекрашивать группы вкладок",
     "settings.recolor.description": "Использовать цвета проектов для штатных групп вкладок.",
     "settings.archived.title": "Показывать архивные сессии",
@@ -481,7 +471,6 @@ const ICONS = {
   refresh: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 3v3.5H9.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   pin: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M9.5 2.5l4 4-2 1-3 3 .5 3-1 1-2-2-3 3-1-1 3-3-2-2 1-1 3 .5 3-3 1-2z" stroke="currentColor" stroke-linejoin="round"/></svg>',
   folder: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.5 2h4.5A1.5 1.5 0 0 1 14 6.5v5A1.5 1.5 0 0 1 12.5 13h-9A1.5 1.5 0 0 1 2 11.5v-7z" stroke="currentColor" stroke-linejoin="round"/></svg>',
-  folderPlus: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.5 2h4.5A1.5 1.5 0 0 1 14 6.5v5A1.5 1.5 0 0 1 12.5 13h-9A1.5 1.5 0 0 1 2 11.5v-7z" stroke="currentColor" stroke-linejoin="round"/><path d="M10.5 8v4M8.5 10h4" stroke="currentColor" stroke-linecap="round"/></svg>',
 }
 
 function el(tag, props, ...children) {
@@ -1528,9 +1517,6 @@ function renderSettings(ctx, configStore) {
         title: ctx.t("settings.section.sidebar"),
         children: [
           row("left", ctx.t("settings.left.title"), ctx.t("settings.left.description"), () => config().left, (checked) => update((current) => setLeft(current, checked))),
-          row("newProject", ctx.t("settings.newProject.title"), ctx.t("settings.newProject.description"), () => config().newProject, (checked) =>
-            update((current) => ({ ...current, newProject: checked })),
-          ),
         ],
       }),
       createComponent(ctx.ui.SettingsSection, {
@@ -1611,82 +1597,7 @@ function mountLeftSidebar(ctx, configStore) {
   })
 }
 
-function mountProjectAction(ctx, configStore) {
-  const enabled = () => parseConfig(configStore.value && configStore.value.data).newProject
-  let row
-  const build = () => {
-    const open = () => {
-      const servers = ctx.servers.list().map((id) => ctx.servers.get(id)).filter(Boolean)
-      const server = servers.find((item) => item.builtin) || servers[0]
-      if (!server) {
-        ctx.toast.show({ title: ctx.t("project.new"), description: ctx.t("toast.desktopOnly"), variant: "warning" })
-        return
-      }
-      ctx.layout.project(server.id, ctx.t("project.pick"))
-    }
-    const node = el(
-      "div",
-      { "data-titlebar-tab-slot": "", "data-orientation": "vertical", "data-slot": "navigation-row", "data-opencode-projects": "new-project", class: "relative flex w-full shrink-0" },
-      el(
-        "div",
-        {
-          "data-titlebar-tab": "",
-          "data-slot": "titlebar-tab-item",
-          class: "group relative flex h-7 w-full min-w-0 select-none flex-row items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-[6px] px-1.5 [container-type:inline-size]",
-          style: "--tab-base: transparent;",
-          role: "button",
-          tabindex: "0",
-          title: ctx.t("project.new"),
-          onclick: open,
-        },
-        el("span", { class: "relative flex size-4 shrink-0 items-center justify-center text-v2-icon-icon-muted", html: iconSvg("folderPlus") }),
-        el("span", { "data-titlebar-tab-title": "", class: "min-w-0 flex-1 overflow-hidden text-clip whitespace-nowrap outline-none leading-4", text: ctx.t("project.new") }),
-      ),
-    )
-    node.addEventListener("keydown", (event) => {
-      if (event.key !== "Enter" && event.key !== " ") return
-      event.preventDefault()
-      open()
-    })
-    return node
-  }
-  const ensure = () => {
-    if (!enabled()) {
-      if (row) row.remove()
-      return
-    }
-    const rows = Array.from(document.querySelectorAll('[data-slot="navigation-row"]')).filter((item) => !item.hasAttribute("data-opencode-projects"))
-    const home = rows[0]
-    if (!home) return
-    if (!row) row = build()
-    if (row.previousElementSibling !== home) home.after(row)
-  }
-  let scheduled = false
-  const observer = new MutationObserver(() => {
-    if (scheduled) return
-    scheduled = true
-    requestAnimationFrame(() => {
-      scheduled = false
-      ensure()
-    })
-  })
-  const hideStale = () => {
-    for (const node of document.querySelectorAll('[data-opencode-projects="new-project"]')) {
-      if (node === row) continue
-      node.style.display = "none"
-    }
-  }
-  observer.observe(document.body, { childList: true, subtree: true })
-  createEffect(() => {
-    enabled()
-    hideStale()
-    ensure()
-  })
-  onCleanup(() => {
-    observer.disconnect()
-    if (row) row.remove()
-  })
-}
+
 
 module.exports = Plugin.define({
   i18n,
@@ -1714,7 +1625,6 @@ module.exports = Plugin.define({
       icon: "folder",
       entries: [
         { id: "left", title: ctx.t("settings.left.title"), description: ctx.t("settings.left.description") },
-        { id: "newProject", title: ctx.t("settings.newProject.title"), description: ctx.t("settings.newProject.description") },
         { id: "recolor", title: ctx.t("settings.recolor.title"), description: ctx.t("settings.recolor.description") },
         { id: "archived", title: ctx.t("settings.archived.title"), description: ctx.t("settings.archived.description") },
         { id: "ide", title: ctx.t("settings.ide.title"), description: ctx.t("settings.ide.description") },
@@ -1750,7 +1660,6 @@ module.exports = Plugin.define({
     }))
 
     mountLeftSidebar(ctx, configStore)
-    mountProjectAction(ctx, configStore)
   },
 })
 
