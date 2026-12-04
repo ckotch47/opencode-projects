@@ -1772,6 +1772,10 @@ function mountLeftSidebar(ctx, configStore) {
       const position = groupsLabel.compareDocumentPosition(anchor)
       if (!(position & Node.DOCUMENT_POSITION_FOLLOWING)) anchor.before(groupsLabel)
     }
+    if (block.isConnected && groupsLabel.isConnected && groupsLabel.parentElement === block.parentElement) {
+      const relative = block.compareDocumentPosition(groupsLabel)
+      if (!(relative & Node.DOCUMENT_POSITION_FOLLOWING)) block.after(groupsLabel)
+    }
   }
   const observer = new MutationObserver(() => {
     if (scheduled) return
@@ -1785,6 +1789,7 @@ function mountLeftSidebar(ctx, configStore) {
   })
   observer.observe(document.body, { childList: true, subtree: true })
   hideStale()
+  ensure()
   ensureGroupsLabel()
   onCleanup(() => {
     observer.disconnect()
