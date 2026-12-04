@@ -1551,6 +1551,104 @@ function openProjects(ctx) {
   ctx.layout.open(key, session, { tab: "select" })
 }
 
+function mountHomeProjectMenu(ctx, configStore) {
+  const config = () => parseConfig(configStore.value && configStore.value.data)
+  let projects = []
+  const load = async () => {
+    const next = []
+    for (const id of ctx.servers.list()) {
+      const server = ctx.servers.get(id)
+      if (!server) continue
+      try {
+        const list = await server.client.project.list()
+        for (const project of list) {
+          next.push({
+            key: projectKey(server.id, project.id),
+            name: project.name || basename(project.canonical),
+            directory: project.canonical,
+          })
+        }
+      } catch {
+        // Skip a server that does not answer.
+      }
+    }
+    projects = next
+  }
+  let serverSignature = ""
+  createEffect(() => {
+    const signature = ctx.servers.list().join("\n")
+    if (signature === serverSignature) return
+    serverSignature = signature
+    void load()
+  })
+
+  let pending
+  const onContextMenu = (event) => {
+    const target = event.target
+    if (!target || typeof target.closest !== "function") return
+    const label = target.closest('[data-slot="home-row-label"]')
+    if (!label) return
+    if (!label.closest('[data-slot="home-projects-scroll"], [data-slot="home-projects-viewport"]')) return
+    const name = (label.textContent || "").trim()
+    if (!name) return
+    pending = { name, at: Date.now() }
+  }
+
+  const inject = (menu) => {
+    if (!pending) return
+    const project = projects.find((item) => item.name === pending.name || basename(item.directory) === pending.name)
+    if (!project) return
+    if (menu.querySelector("[data-opencode-projects-pin]")) {
+      pending = undefined
+      return
+    }
+    const items = menu.querySelectorAll('[data-component="menu-v2-item"], [role="menuitem"]')
+    const template = items[items.length - 1]
+    let item
+    if (template) {
+      item = template.cloneNode(true)
+      item.querySelectorAll('[data-slot="menu-v2-item-indicator"],[data-slot="menu-v2-item-badge"],[data-slot="menu-v2-item-shortcut"]').forEach((node) => node.remove())
+      item.removeAttribute("data-highlighted")
+      item.removeAttribute("aria-checked")
+    } else {
+      item = document.createElement("div")
+      item.setAttribute("data-component", "menu-v2-item")
+      item.setAttribute("role", "menuitem")
+    }
+    const content = item.querySelector('[data-slot="menu-v2-item-content"]') || item
+    const pinned = config().pinned.includes(project.key)
+    content.textContent = pinned ? ctx.t("menu.unpin") : ctx.t("menu.pin")
+    item.setAttribute("data-opencode-projects-pin", "true")
+    item.addEventListener("click", (event) => {
+      event.preventDefault()
+      event.stopPropagation()
+      const current = config()
+      configStore.set({ data: serializeConfig(togglePin(current, project.key)) })
+      pending = undefined
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    })
+    if (template && template.parentElement) template.before(item)
+    else menu.append(item)
+    pending = undefined
+  }
+
+  const observer = new MutationObserver(() => {
+    if (!pending) return
+    if (Date.now() - pending.at > 3000) {
+      pending = undefined
+      return
+    }
+    const menu = document.querySelector('[data-component="menu-v2-content"], [role="menu"]')
+    if (menu) inject(menu)
+  })
+  observer.observe(document.body, { childList: true, subtree: true })
+  document.addEventListener("contextmenu", onContextMenu, true)
+  onCleanup(() => {
+    observer.disconnect()
+    document.removeEventListener("contextmenu", onContextMenu, true)
+  })
+}
+
 function mountLeftSidebar(ctx, configStore) {
   const block = renderPanel(ctx, configStore, { compact: true, stockRows: true })
   block.setAttribute("data-opencode-projects", "left")
@@ -1662,6 +1760,7 @@ module.exports = Plugin.define({
     }))
 
     mountLeftSidebar(ctx, configStore)
+    mountHomeProjectMenu(ctx, configStore)
   },
 })
 
