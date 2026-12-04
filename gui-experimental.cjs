@@ -8,7 +8,7 @@
  * GUI part only: data comes from ctx.servers / ctx.client in the window.
  */
 
-const { Command, MenuItem, Panel, Plugin, SettingsPage } = require("@opencode/plugin/gui")
+const { Command, MenuItem, Panel, Plugin, SettingsPage, Style } = require("@opencode/plugin/gui")
 const { Schema } = require("effect")
 const { createComponent, createEffect, createSignal, onCleanup } = require("solid-js")
 
@@ -1811,6 +1811,8 @@ module.exports = Plugin.define({
   },
   setup(ctx) {
     const configStore = ctx.stores.config
+
+    ctx.add(Style, '[data-slot="vertical-tabs-footer"] { gap: 6px; }')
 
     ctx.add(Panel, () => ({
       id: "projects",
