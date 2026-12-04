@@ -20,7 +20,7 @@ const DEFAULTS = {
   projectSection: {},
   sessionGroups: {},
   sessionGroup: {},
-  show: { pinned: true, recent: true, groups: true, empty: true },
+  show: { pinned: true, recent: true, groups: true, empty: true, archived: false },
   collapsed: {},
   ide: "",
   left: true,
@@ -87,6 +87,7 @@ function normalizeConfig(raw) {
       recent: show.recent !== false,
       groups: show.groups !== false,
       empty: show.empty !== false,
+      archived: show.archived === true,
     },
     collapsed,
     ide: typeof data.ide === "string" ? data.ide : "",
@@ -305,6 +306,8 @@ const i18n = {
     "menu.pin": "Pin project",
     "menu.unpin": "Unpin project",
     "menu.open": "Open",
+    "menu.archive": "Archive",
+    "menu.unarchive": "Unarchive",
     "menu.rename": "Rename",
     "menu.delete": "Delete",
     "menu.more": "Actions",
@@ -317,6 +320,8 @@ const i18n = {
     "settings.hideGroups": "Hide session groups",
     "settings.showEmpty": "Show empty sections",
     "settings.hideEmpty": "Hide empty sections",
+    "settings.showArchived": "Show archived",
+    "settings.hideArchived": "Hide archived",
     "settings.ide": "IDE: {{app}}",
     "settings.ideAuto": "auto",
     "settings.addSection": "New section…",
@@ -335,6 +340,7 @@ const i18n = {
     "toast.revealFailed": "Could not open the folder",
     "toast.desktopOnly": "Only available in the desktop app",
     "session.untitled": "Untitled session",
+    "session.archived": "Archived",
     "time.now": "now",
     "time.minutes": "{{n}}m",
     "time.hours": "{{n}}h",
@@ -375,6 +381,8 @@ const i18n = {
     "menu.pin": "Закрепить проект",
     "menu.unpin": "Открепить проект",
     "menu.open": "Открыть",
+    "menu.archive": "В архив",
+    "menu.unarchive": "Из архива",
     "menu.rename": "Переименовать",
     "menu.delete": "Удалить",
     "menu.more": "Действия",
@@ -387,6 +395,8 @@ const i18n = {
     "settings.hideGroups": "Скрыть группы сессий",
     "settings.showEmpty": "Показывать пустые секции",
     "settings.hideEmpty": "Скрыть пустые секции",
+    "settings.showArchived": "Показывать архив",
+    "settings.hideArchived": "Скрыть архив",
     "settings.ide": "IDE: {{app}}",
     "settings.ideAuto": "авто",
     "settings.addSection": "Новая секция…",
@@ -405,6 +415,7 @@ const i18n = {
     "toast.revealFailed": "Не удалось открыть папку",
     "toast.desktopOnly": "Доступно только в Desktop",
     "session.untitled": "Сессия без названия",
+    "session.archived": "Архив",
     "time.now": "сейчас",
     "time.minutes": "{{n}}м",
     "time.hours": "{{n}}ч",
@@ -521,8 +532,17 @@ function renderPanel(ctx, configStore, options) {
     if (current && current.loading) return
     setSessions((previous) => ({ ...previous, [project.key]: { loading: true, items: (previous[project.key] && previous[project.key].items) || [] } }))
     try {
-      const response = await project.server.client.session.list({ project: project.id, limit: 30, order: "desc" })
-      const items = response.data.map((session) => ({ ...session, key: sessionKey(project.server.id, session.id) }))
+      const active = await project.server.client.session.list({ project: project.id, limit: 30, order: "desc" })
+      let data = active.data
+      if (config().show.archived) {
+        try {
+          const archived = await project.server.client.session.list({ project: project.id, archived: true, limit: 30, order: "desc" })
+          data = [...data, ...archived.data]
+        } catch {
+          // Keep the active sessions if the archive request fails.
+        }
+      }
+      const items = data.map((session) => ({ ...session, key: sessionKey(project.server.id, session.id) }))
       setSessions((previous) => ({ ...previous, [project.key]: { loading: false, items, error: undefined } }))
     } catch (cause) {
       setSessions((previous) => ({ ...previous, [project.key]: { loading: false, items: [], error: messageOf(cause) } }))
@@ -541,6 +561,21 @@ function renderPanel(ctx, configStore, options) {
 
   const openSession = (project, session) => {
     ctx.tabs.open({ server: project.server.id, id: session.id }, { focus: true })
+  }
+
+  const toggleArchive = async (project, session) => {
+    const archived = Boolean(session.time && session.time.archived)
+    try {
+      await project.server.client.session.update({ sessionID: session.id, archived: !archived })
+      await loadSessions(project, true)
+    } catch (cause) {
+      notify(t("toast.failed"), messageOf(cause), "error")
+    }
+  }
+
+  const refreshExpandedSessions = () => {
+    const open = expanded()
+    for (const project of projects()) if (open.has(project.key)) void loadSessions(project, true)
   }
 
   const newSession = async (project) => {
@@ -686,7 +721,14 @@ function renderPanel(ctx, configStore, options) {
     { label: t("group.delete"), danger: true, run: () => void deleteGroupDialog(project, group) },
   ]
 
-  const sessionMenu = (project, session) => [{ label: t("menu.open"), run: () => openSession(project, session) }]
+  const sessionMenu = (project, session) => {
+    const archived = Boolean(session.time && session.time.archived)
+    return [
+      { label: t("menu.open"), run: () => openSession(project, session) },
+      { separator: true },
+      { label: archived ? t("menu.unarchive") : t("menu.archive"), run: () => void toggleArchive(project, session) },
+    ]
+  }
 
   const settingsMenu = () => {
     const current = config()
@@ -698,6 +740,13 @@ function renderPanel(ctx, configStore, options) {
         },
         { label: t("settings.hideLeft"), run: () => updateConfig((value) => setLeft(value, false)) },
         { label: t("settings.openPanel"), run: () => openProjects(ctx) },
+        {
+          label: current.show.archived ? t("settings.hideArchived") : t("settings.showArchived"),
+          run: () => {
+            updateConfig((value) => setShow(value, "archived", !value.show.archived))
+            refreshExpandedSessions()
+          },
+        },
         { separator: true },
         { label: t("settings.ide", { app: current.ide || t("settings.ideAuto") }), run: () => void setIdeDialog() },
         { label: t("settings.addSection"), run: () => void addSection() },
@@ -717,6 +766,13 @@ function renderPanel(ctx, configStore, options) {
       {
         label: current.show.empty ? t("settings.hideEmpty") : t("settings.showEmpty"),
         run: () => updateConfig((value) => setShow(value, "empty", !value.show.empty)),
+      },
+      {
+        label: current.show.archived ? t("settings.hideArchived") : t("settings.showArchived"),
+        run: () => {
+          updateConfig((value) => setShow(value, "archived", !value.show.archived))
+          refreshExpandedSessions()
+        },
       },
       { separator: true },
       { label: t("settings.ide", { app: current.ide || t("settings.ideAuto") }), run: () => void setIdeDialog() },
@@ -874,7 +930,7 @@ function renderPanel(ctx, configStore, options) {
     })
   }
 
-  const renderNativeSession = (project, session) => {
+  const renderNativeSession = (project, session, archived) => {
     const row = el(
       "div",
       {
@@ -889,6 +945,7 @@ function renderPanel(ctx, configStore, options) {
       },
       el("span", { "data-titlebar-tab-title": "", class: "min-w-0 flex-1 overflow-hidden text-clip whitespace-nowrap outline-none leading-4", text: session.title || t("session.untitled") }),
     )
+    if (archived) row.style.opacity = "0.65"
     row.addEventListener("keydown", (event) => {
       if (event.key !== "Enter" && event.key !== " ") return
       event.preventDefault()
@@ -929,7 +986,17 @@ function renderPanel(ctx, configStore, options) {
       return box
     }
 
-    for (const session of state.items) box.append(renderNativeSession(project, session))
+    const active = []
+    const archived = []
+    for (const session of state.items) {
+      if (session.time && session.time.archived) archived.push(session)
+      else active.push(session)
+    }
+    for (const session of active) box.append(renderNativeSession(project, session))
+    if (archived.length) {
+      box.append(el("div", { class: "px-1.5 pb-0.5 pt-1 text-[10px] uppercase tracking-wide text-v2-text-text-faint", text: t("session.archived") }))
+      for (const session of archived) box.append(renderNativeSession(project, session, true))
+    }
     return box
   }
 
