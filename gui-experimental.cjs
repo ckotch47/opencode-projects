@@ -246,9 +246,9 @@ const PROJECT_COLORS = ["#e5484d", "#f76b15", "#f2b90c", "#30a46c", "#12a594", "
 
 function projectColor(project) {
   if (project && project.color) return project.color
-  const name = String((project && project.name) || "")
+  const seed = String((project && (project.key || project.name)) || "")
   let hash = 0
-  for (const character of name) hash = (hash * 31 + character.charCodeAt(0)) >>> 0
+  for (const character of seed) hash = (hash * 31 + character.charCodeAt(0)) >>> 0
   return PROJECT_COLORS[hash % PROJECT_COLORS.length]
 }
 
@@ -266,42 +266,6 @@ function initialOf(name) {
   return value ? value[0].toUpperCase() : "?"
 }
 
-function nativeGroupLook(name) {
-  if (typeof document === "undefined" || typeof getComputedStyle !== "function") return undefined
-  const wanted = String(name || "").trim()
-  if (!wanted) return undefined
-  const exact = []
-  const loose = []
-  for (const node of document.querySelectorAll("[data-tab-group-header]")) {
-    if (node.closest("[data-opencode-projects]")) continue
-    const chip = node.querySelector("[data-tab-group-chip]")
-    if (!chip) continue
-    const text = (chip.textContent || "").trim()
-    if (text === wanted) exact.push(node)
-    else if (text.startsWith(wanted)) loose.push(node)
-  }
-  const node = exact[0] || loose[0]
-  if (!node) return undefined
-  const computed = getComputedStyle(node)
-  const background = computed.getPropertyValue("--tab-group-pill-bg").trim()
-  const foreground = computed.getPropertyValue("--tab-group-pill-fg").trim()
-  const border = computed.getPropertyValue("--tab-group-pill-border").trim()
-  const swatch = computed.getPropertyValue("--tab-group-swatch").trim()
-  const rail = computed.getPropertyValue("--tab-group-rail").trim()
-  if (!background && !foreground) return undefined
-  return {
-    color: foreground || swatch || undefined,
-    rail: rail || undefined,
-    vars: [
-      background ? `--tab-group-pill-bg: ${background}` : "",
-      foreground ? `--tab-group-pill-fg: ${foreground}` : "",
-      border ? `--tab-group-pill-border: ${border}` : "",
-      swatch ? `--tab-group-swatch: ${swatch}` : "",
-    ]
-      .filter(Boolean)
-      .join("; "),
-  }
-}
 
 /* ------------------------------------------------------------------ i18n */
 
@@ -1028,15 +992,14 @@ function renderPanel(ctx, configStore, options) {
 
   const renderCompactProject = (project, current, expandedSet) => {
     const isExpanded = expandedSet.has(project.key)
-    const native = nativeGroupLook(project.name)
-    const color = (native && native.color) || projectColor(project)
-    const rail = (native && native.rail) || `color-mix(in srgb, ${color} 55%, transparent)`
+    const color = projectColor(project)
+    const rail = `color-mix(in srgb, ${color} 55%, transparent)`
     const box = el("div", { "data-tab-group": "", "data-orientation": "vertical", style: `--tab-group-rail: ${rail};` })
     const header = el("div", {
       "data-tab-group-header": "",
       "data-orientation": "vertical",
       class: "group/group-row relative flex w-full min-w-0 shrink-0 select-none items-center gap-1.5 rounded-[6px]",
-      style: (native && native.vars) || colorVars(color),
+      style: colorVars(color),
     })
     const main = el(
       "button",
