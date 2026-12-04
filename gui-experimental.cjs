@@ -1080,10 +1080,34 @@ function renderPanel(ctx, configStore, options) {
       {
         type: "button",
         class: "flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-[6px] text-start focus-visible:-outline-offset-2",
-        onclick: () => toggleProject(project),
       },
       el("span", { "data-tab-group-chip": "", class: "max-w-full min-w-0" }, el("span", { class: "min-w-0 truncate", dir: "auto", text: project.name })),
     )
+    let downX
+    let downY
+    let lastToggle = 0
+    const toggleOnce = () => {
+      const now = Date.now()
+      if (now - lastToggle < 250) return
+      lastToggle = now
+      toggleProject(project)
+    }
+    main.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return
+      downX = event.clientX
+      downY = event.clientY
+    })
+    main.addEventListener("pointerup", (event) => {
+      if (event.button !== 0) return
+      if (downX !== undefined && (Math.abs(event.clientX - downX) > 4 || Math.abs(event.clientY - downY) > 4)) return
+      toggleOnce()
+    })
+    main.addEventListener("click", toggleOnce)
+    main.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return
+      event.preventDefault()
+      toggleProject(project)
+    })
     header.append(main)
     if (options && options.showPin && current.pinned.includes(project.key)) {
       header.append(el("span", { class: "flex size-3.5 shrink-0 items-center justify-center text-v2-icon-icon-muted", html: iconSvg("pin") }))

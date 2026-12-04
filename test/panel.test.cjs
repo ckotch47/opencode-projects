@@ -212,6 +212,12 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
   assert.ok(textOf(compactRoot).includes("alpha"), `pinned project is missing: ${textOf(compactRoot)}`)
   assert.ok(!textOf(compactRoot).includes("beta"), "compact block must not list unpinned projects")
 
+  const compactAlpha = clickableContaining(compactRoot, "alpha")
+  if (!compactAlpha) throw new Error("compact alpha row is not clickable")
+  for (const handler of compactAlpha.listeners.click) handler()
+  await sleep(50)
+  assert.ok(textOf(compactRoot).includes("First task"), `compact sessions did not expand: ${textOf(compactRoot)}`)
+
   console.log("OK opencode-projects panel")
   process.exit(0)
 })().catch((error) => {
