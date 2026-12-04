@@ -1045,7 +1045,6 @@ function renderPanel(ctx, configStore, options) {
       el("span", { "data-tab-group-chip": "", class: "max-w-full min-w-0" }, el("span", { class: "min-w-0 truncate", dir: "auto", text: project.name })),
     )
     header.append(main)
-    header.append(el("span", { class: "flex size-3.5 shrink-0 items-center justify-center text-v2-icon-icon-muted", html: iconSvg("pin") }))
     const create = iconButton("plus", t("menu.newSession"), (event) => {
       event.stopPropagation()
       void newSession(project)
