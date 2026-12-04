@@ -1046,6 +1046,14 @@ function renderPanel(ctx, configStore, options) {
       if (session.time && session.time.archived) archived.push(session)
       else active.push(session)
     }
+    if (compact && active.length) {
+      box.append(
+        el("div", {
+          class: "px-1.5 pb-0.5 pt-1 text-[10px] uppercase tracking-wide text-v2-text-text-faint",
+          text: `${t("group.recent")} ${active.length}`,
+        }),
+      )
+    }
     for (const session of active) box.append(renderNativeSession(project, session))
     if (archived.length && !compact) {
       box.append(el("div", { class: "px-1.5 pb-0.5 pt-1 text-[10px] uppercase tracking-wide text-v2-text-text-faint", text: t("session.archived") }))
