@@ -570,11 +570,12 @@ function renderPanel(ctx, configStore, options) {
     if (current && current.loading) return
     setSessions((previous) => ({ ...previous, [project.key]: { loading: true, items: (previous[project.key] && previous[project.key].items) || [] } }))
     try {
-      const active = await project.server.client.session.list({ project: project.id, limit: 30, order: "desc" })
+      const limit = compact ? 5 : 30
+      const active = await project.server.client.session.list({ project: project.id, limit, order: "desc" })
       let data = active.data
       if (!compact && config().show.archived) {
         try {
-          const archived = await project.server.client.session.list({ project: project.id, archived: true, limit: 30, order: "desc" })
+          const archived = await project.server.client.session.list({ project: project.id, archived: true, limit, order: "desc" })
           data = [...data, ...archived.data]
         } catch {
           // Keep the active sessions if the archive request fails.
