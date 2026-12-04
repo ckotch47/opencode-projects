@@ -341,6 +341,8 @@ const i18n = {
     "toast.desktopOnly": "Only available in the desktop app",
     "session.untitled": "Untitled session",
     "session.archived": "Archived",
+    "session.deleteTitle": "Delete session?",
+    "session.deleteConfirm": "Delete “{{title}}”? This cannot be undone.",
     "time.now": "now",
     "time.minutes": "{{n}}m",
     "time.hours": "{{n}}h",
@@ -416,6 +418,8 @@ const i18n = {
     "toast.desktopOnly": "Доступно только в Desktop",
     "session.untitled": "Сессия без названия",
     "session.archived": "Архив",
+    "session.deleteTitle": "Удалить сессию?",
+    "session.deleteConfirm": "Удалить «{{title}}»? Это нельзя отменить.",
     "time.now": "сейчас",
     "time.minutes": "{{n}}м",
     "time.hours": "{{n}}ч",
@@ -561,6 +565,23 @@ function renderPanel(ctx, configStore, options) {
 
   const openSession = (project, session) => {
     ctx.tabs.open({ server: project.server.id, id: session.id }, { focus: true })
+  }
+
+  const deleteSession = async (project, session) => {
+    const title = session.title || t("session.untitled")
+    const confirmed = await ctx.dialogs.confirm({
+      title: t("session.deleteTitle"),
+      description: t("session.deleteConfirm", { title }),
+      confirm: t("menu.delete"),
+      danger: true,
+    })
+    if (!confirmed) return
+    try {
+      await project.server.client.session.remove({ sessionID: session.id })
+      await loadSessions(project, true)
+    } catch (cause) {
+      notify(t("toast.failed"), messageOf(cause), "error")
+    }
   }
 
   const toggleArchive = async (project, session) => {
@@ -727,6 +748,8 @@ function renderPanel(ctx, configStore, options) {
       { label: t("menu.open"), run: () => openSession(project, session) },
       { separator: true },
       { label: archived ? t("menu.unarchive") : t("menu.archive"), run: () => void toggleArchive(project, session) },
+      { separator: true },
+      { label: t("menu.delete"), danger: true, run: () => void deleteSession(project, session) },
     ]
   }
 
