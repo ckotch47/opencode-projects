@@ -939,7 +939,7 @@ function renderPanel(ctx, configStore, options) {
     })
   }
 
-  const renderCompactSession = (project, session, color) => {
+  const renderCompactSession = (project, session) => {
     const row = el(
       "div",
       {
@@ -951,9 +951,7 @@ function renderPanel(ctx, configStore, options) {
         title: session.title || t("session.untitled"),
         onclick: () => openSession(project, session),
       },
-      el("span", { class: "relative flex size-4 shrink-0 items-center justify-center" }, renderProjectAvatar(project, color)),
       el("span", { "data-titlebar-tab-title": "", class: "min-w-0 flex-1 overflow-hidden text-clip whitespace-nowrap outline-none leading-4", text: session.title || t("session.untitled") }),
-      el("span", { class: "shrink-0 text-[10px] tabular-nums text-v2-text-text-faint", text: relativeTime(session.time && session.time.updated) }),
     )
     row.addEventListener("keydown", (event) => {
       if (event.key !== "Enter" && event.key !== " ") return
@@ -1008,7 +1006,7 @@ function renderPanel(ctx, configStore, options) {
         header.append(iconButton("more", t("menu.more"), (event) => buttonAt(event, groupMenu(project, group)), "size-5"))
         box.append(header)
       }
-      for (const session of group.sessions) box.append(renderCompactSession(project, session, color))
+      for (const session of group.sessions) box.append(renderCompactSession(project, session))
     }
 
     box.append(
@@ -1048,6 +1046,22 @@ function renderPanel(ctx, configStore, options) {
     )
     header.append(main)
     header.append(el("span", { class: "flex size-3.5 shrink-0 items-center justify-center text-v2-icon-icon-muted", html: iconSvg("pin") }))
+    const create = iconButton("plus", t("menu.newSession"), (event) => {
+      event.stopPropagation()
+      void newSession(project)
+    }, "size-5")
+    create.style.opacity = "0"
+    create.style.pointerEvents = "none"
+    create.style.transition = "opacity 120ms"
+    header.addEventListener("mouseenter", () => {
+      create.style.opacity = "1"
+      create.style.pointerEvents = "auto"
+    })
+    header.addEventListener("mouseleave", () => {
+      create.style.opacity = "0"
+      create.style.pointerEvents = "none"
+    })
+    header.append(create)
     header.append(iconButton("more", t("menu.more"), (event) => buttonAt(event, projectMenu(project)), "size-5"))
     header.addEventListener("contextmenu", (event) => {
       event.preventDefault()
@@ -1210,9 +1224,9 @@ function renderPanel(ctx, configStore, options) {
       text: compact ? t("section.pinned") : t("panel.title"),
     }),
     iconButton("refresh", t("settings.refresh"), () => void loadProjects()),
-    iconButton("plus", t("settings.addSection"), () => void addSection()),
-    iconButton("more", t("settings.menu"), (event) => buttonAt(event, settingsMenu())),
   )
+  if (!compact) headerControls.push(iconButton("plus", t("settings.addSection"), () => void addSection()))
+  headerControls.push(iconButton("more", t("settings.menu"), (event) => buttonAt(event, settingsMenu())))
 
   const header = el(
     "div",
