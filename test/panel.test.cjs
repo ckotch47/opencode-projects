@@ -73,7 +73,6 @@ function walk(node, visit) {
 function clickableContaining(root, text) {
   let found
   walk(root, (node) => {
-    if (found) return
     if (node.listeners && node.listeners.click && textOf(node).includes(text)) found = node
   })
   return found
