@@ -266,6 +266,41 @@ function initialOf(name) {
   return value ? value[0].toUpperCase() : "?"
 }
 
+function nativeGroupLook(name) {
+  if (typeof document === "undefined" || typeof getComputedStyle !== "function") return undefined
+  const wanted = String(name || "").trim()
+  if (!wanted) return undefined
+  const exact = []
+  const loose = []
+  for (const node of document.querySelectorAll("[data-tab-group-header]")) {
+    if (node.closest("[data-opencode-projects]")) continue
+    const chip = node.querySelector("[data-tab-group-chip]")
+    if (!chip) continue
+    const text = (chip.textContent || "").trim()
+    if (text === wanted) exact.push(node)
+    else if (text.startsWith(wanted)) loose.push(node)
+  }
+  const node = exact[0] || loose[0]
+  if (!node) return undefined
+  const computed = getComputedStyle(node)
+  const background = computed.getPropertyValue("--tab-group-pill-bg").trim()
+  const foreground = computed.getPropertyValue("--tab-group-pill-fg").trim()
+  const border = computed.getPropertyValue("--tab-group-pill-border").trim()
+  const swatch = computed.getPropertyValue("--tab-group-swatch").trim()
+  if (!background && !foreground) return undefined
+  return {
+    color: foreground || swatch || undefined,
+    vars: [
+      background ? `--tab-group-pill-bg: ${background}` : "",
+      foreground ? `--tab-group-pill-fg: ${foreground}` : "",
+      border ? `--tab-group-pill-border: ${border}` : "",
+      swatch ? `--tab-group-swatch: ${swatch}` : "",
+    ]
+      .filter(Boolean)
+      .join("; "),
+  }
+}
+
 /* ------------------------------------------------------------------ i18n */
 
 const i18n = {
@@ -893,18 +928,18 @@ function renderPanel(ctx, configStore, options) {
     return box
   }
 
-  const renderProjectAvatar = (project) => {
+  const renderProjectAvatar = (project, color) => {
     const icon = project.icon && (project.icon.override || project.icon.url)
     if (icon) return el("img", { src: icon, alt: "", class: "size-4 shrink-0 rounded-[3px] object-cover" })
-    const color = projectColor(project)
+    const paint = color || projectColor(project)
     return el("span", {
       class: "flex size-4 shrink-0 items-center justify-center rounded-[3px] text-[9px] font-medium",
-      style: `background: color-mix(in srgb, ${color} 18%, transparent); color: ${color};`,
+      style: `background: color-mix(in srgb, ${paint} 18%, transparent); color: ${paint};`,
       text: initialOf(project.name),
     })
   }
 
-  const renderCompactSession = (project, session) => {
+  const renderCompactSession = (project, session, color) => {
     const row = el(
       "div",
       {
@@ -916,7 +951,7 @@ function renderPanel(ctx, configStore, options) {
         title: session.title || t("session.untitled"),
         onclick: () => openSession(project, session),
       },
-      el("span", { class: "relative flex size-4 shrink-0 items-center justify-center" }, renderProjectAvatar(project)),
+      el("span", { class: "relative flex size-4 shrink-0 items-center justify-center" }, renderProjectAvatar(project, color)),
       el("span", { "data-titlebar-tab-title": "", class: "min-w-0 flex-1 overflow-hidden text-clip whitespace-nowrap outline-none leading-4", text: session.title || t("session.untitled") }),
       el("span", { class: "shrink-0 text-[10px] tabular-nums text-v2-text-text-faint", text: relativeTime(session.time && session.time.updated) }),
     )
@@ -973,7 +1008,7 @@ function renderPanel(ctx, configStore, options) {
         header.append(iconButton("more", t("menu.more"), (event) => buttonAt(event, groupMenu(project, group)), "size-5"))
         box.append(header)
       }
-      for (const session of group.sessions) box.append(renderCompactSession(project, session))
+      for (const session of group.sessions) box.append(renderCompactSession(project, session, color))
     }
 
     box.append(
@@ -993,13 +1028,14 @@ function renderPanel(ctx, configStore, options) {
 
   const renderCompactProject = (project, current, expandedSet) => {
     const isExpanded = expandedSet.has(project.key)
-    const color = projectColor(project)
+    const native = nativeGroupLook(project.name)
+    const color = (native && native.color) || projectColor(project)
     const box = el("div", { class: "mb-0.5" })
     const header = el("div", {
       "data-tab-group-header": "",
       "data-orientation": "vertical",
       class: "group/group-row relative flex w-full min-w-0 shrink-0 select-none items-center gap-1.5 rounded-[6px]",
-      style: colorVars(color),
+      style: (native && native.vars) || colorVars(color),
     })
     const main = el(
       "button",
@@ -1319,6 +1355,7 @@ function renderPanel(ctx, configStore, options) {
   }
 
   const root = el("div", { class: compact ? "flex max-h-[45vh] min-h-0 shrink-0 flex-col" : "flex h-full min-h-0 flex-col", style: compact ? "display: flex; flex-direction: column; max-height: 45vh; min-height: 0; flex-shrink: 0;" : "display: flex; flex-direction: column; height: 100%; min-height: 0;" }, header, list)
+  root.setAttribute("data-opencode-projects", compact ? "left" : "panel")
   if (compact) {
     createEffect(() => {
       root.style.display = config().left ? "flex" : "none"
