@@ -287,9 +287,11 @@ function nativeGroupLook(name) {
   const foreground = computed.getPropertyValue("--tab-group-pill-fg").trim()
   const border = computed.getPropertyValue("--tab-group-pill-border").trim()
   const swatch = computed.getPropertyValue("--tab-group-swatch").trim()
+  const rail = computed.getPropertyValue("--tab-group-rail").trim()
   if (!background && !foreground) return undefined
   return {
     color: foreground || swatch || undefined,
+    rail: rail || undefined,
     vars: [
       background ? `--tab-group-pill-bg: ${background}` : "",
       foreground ? `--tab-group-pill-fg: ${foreground}` : "",
@@ -968,7 +970,7 @@ function renderPanel(ctx, configStore, options) {
 
   const renderCompactSessions = (project, color) => {
     const state = sessions()[project.key]
-    const box = el("div", { class: "flex flex-col gap-0.5 pb-1 pl-1" })
+    const box = el("div", { "data-tab-group-items": "" })
     if (!state || state.loading) {
       box.append(hint(t("state.sessionsLoading")))
       return box
@@ -1028,7 +1030,8 @@ function renderPanel(ctx, configStore, options) {
     const isExpanded = expandedSet.has(project.key)
     const native = nativeGroupLook(project.name)
     const color = (native && native.color) || projectColor(project)
-    const box = el("div", { class: "mb-0.5" })
+    const rail = (native && native.rail) || `color-mix(in srgb, ${color} 55%, transparent)`
+    const box = el("div", { "data-tab-group": "", "data-orientation": "vertical", style: `--tab-group-rail: ${rail};` })
     const header = el("div", {
       "data-tab-group-header": "",
       "data-orientation": "vertical",
