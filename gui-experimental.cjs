@@ -1449,17 +1449,22 @@ function renderPanel(ctx, configStore, options) {
       const project = byName.get(name)
       if (!project) {
         if (paintedNativeGroups.has(group)) {
-          for (const prop of PROJECT_COLOR_PROPS) group.style.removeProperty(prop)
+          for (const prop of PROJECT_COLOR_PROPS) {
+            if (group.style.getPropertyValue(prop) !== "") group.style.removeProperty(prop)
+          }
           paintedNativeGroups.delete(group)
         }
         continue
       }
       const color = projectColor(project)
-      group.style.setProperty("--tab-group-pill-bg", `color-mix(in srgb, ${color} 16%, transparent)`)
-      group.style.setProperty("--tab-group-pill-fg", color)
-      group.style.setProperty("--tab-group-pill-border", `color-mix(in srgb, ${color} 38%, transparent)`)
-      group.style.setProperty("--tab-group-swatch", color)
-      group.style.setProperty("--tab-group-rail", `color-mix(in srgb, ${color} 55%, transparent)`)
+      const assign = (property, value) => {
+        if (group.style.getPropertyValue(property) !== value) group.style.setProperty(property, value)
+      }
+      assign("--tab-group-pill-bg", `color-mix(in srgb, ${color} 16%, transparent)`)
+      assign("--tab-group-pill-fg", color)
+      assign("--tab-group-pill-border", `color-mix(in srgb, ${color} 38%, transparent)`)
+      assign("--tab-group-swatch", color)
+      assign("--tab-group-rail", `color-mix(in srgb, ${color} 55%, transparent)`)
       paintedNativeGroups.add(group)
     }
   }
@@ -1756,7 +1761,8 @@ function mountLeftSidebar(ctx, configStore) {
         class: "px-1.5 pb-1 pt-2 text-[10px] font-medium uppercase tracking-wide text-v2-text-text-faint",
       })
     }
-    groupsLabel.textContent = ctx.t("groups.label")
+    const label = ctx.t("groups.label")
+    if (groupsLabel.textContent !== label) groupsLabel.textContent = label
     const position = groupsLabel.compareDocumentPosition(anchor)
     if (!(position & Node.DOCUMENT_POSITION_FOLLOWING)) anchor.before(groupsLabel)
   }
