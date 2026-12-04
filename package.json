@@ -1,0 +1,26 @@
+{
+  "name": "opencode-projects",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Projects and recent sessions panel for OpenCode Desktop",
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "projects",
+    "sessions",
+    "sidebar"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ckotch47/opencode-projects.git"
+  },
+  "exports": {
+    "./gui-experimental": "./gui-experimental.cjs"
+  },
+  "scripts": {
+    "test": "node test/lib.test.cjs && node test/panel.test.cjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
