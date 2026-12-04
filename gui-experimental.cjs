@@ -8,7 +8,7 @@
  * GUI part only: data comes from ctx.servers / ctx.client in the window.
  */
 
-const { Command, MenuItem, Panel, Plugin } = require("@opencode/plugin/gui")
+const { Command, MenuItem, Panel, Plugin, SettingsPage } = require("@opencode/plugin/gui")
 const { Schema } = require("effect")
 const { createEffect, createSignal, onCleanup } = require("solid-js")
 
@@ -25,6 +25,8 @@ const DEFAULTS = {
   ide: "",
   left: true,
   leftCollapsed: false,
+  recolor: true,
+  newProject: true,
 }
 
 let idCounter = 0
@@ -93,6 +95,8 @@ function normalizeConfig(raw) {
     ide: typeof data.ide === "string" ? data.ide : "",
     left: data.left !== false,
     leftCollapsed: data.leftCollapsed === true,
+    recolor: data.recolor !== false,
+    newProject: data.newProject !== false,
   }
 }
 
@@ -276,6 +280,24 @@ const i18n = {
     "command.title": "Open Projects",
     "project.new": "New project",
     "project.pick": "Open a project folder",
+    "settings.page.title": "Projects",
+    "settings.page.description": "Left sidebar, tab groups and session behavior.",
+    "settings.section.sidebar": "Left sidebar",
+    "settings.section.groups": "Tab groups",
+    "settings.section.sessions": "Sessions",
+    "settings.left.title": "Pinned block",
+    "settings.left.description": "Show pinned projects in the left sidebar.",
+    "settings.newProject.title": "New project row",
+    "settings.newProject.description": "Show a New project action under Home.",
+    "settings.recolor.title": "Recolor tab groups",
+    "settings.recolor.description": "Use project colors for the built-in tab groups.",
+    "settings.archived.title": "Show archived sessions",
+    "settings.archived.description": "Show the archive in the full Projects panel. The left block never shows it.",
+    "settings.ide.title": "IDE",
+    "settings.ide.description": "App name or path used by Open in IDE.",
+    "settings.open": "Settings…",
+    "command.settings.title": "Projects settings",
+    "command.settings.description": "Configure the left sidebar and tab groups",
     "command.description": "Projects, pins and recent sessions",
     "search.placeholder": "Search projects",
     "state.loading": "Loading…",
@@ -355,6 +377,24 @@ const i18n = {
     "command.title": "Открыть проекты",
     "project.new": "Новый проект",
     "project.pick": "Открыть папку проекта",
+    "settings.page.title": "Проекты",
+    "settings.page.description": "Левая панель, группы вкладок и сессии.",
+    "settings.section.sidebar": "Левая панель",
+    "settings.section.groups": "Группы вкладок",
+    "settings.section.sessions": "Сессии",
+    "settings.left.title": "Блок Pinned",
+    "settings.left.description": "Показывать закреплённые проекты в левой панели.",
+    "settings.newProject.title": "Строка «Новый проект»",
+    "settings.newProject.description": "Показывать действие «Новый проект» под Home.",
+    "settings.recolor.title": "Перекрашивать группы вкладок",
+    "settings.recolor.description": "Использовать цвета проектов для штатных групп вкладок.",
+    "settings.archived.title": "Показывать архивные сессии",
+    "settings.archived.description": "Показывать архив в полной панели Projects. Слева архив не показывается.",
+    "settings.ide.title": "IDE",
+    "settings.ide.description": "Имя приложения или путь для «Открыть в IDE».",
+    "settings.open": "Настройки…",
+    "command.settings.title": "Настройки проектов",
+    "command.settings.description": "Настроить левую панель и группы вкладок",
     "command.description": "Проекты, закреплённые и недавние сессии",
     "search.placeholder": "Поиск проектов",
     "state.loading": "Загрузка…",
@@ -768,8 +808,10 @@ function renderPanel(ctx, configStore, options) {
         },
         { label: t("settings.hideLeft"), run: () => updateConfig((value) => setLeft(value, false)) },
         { label: t("settings.openPanel"), run: () => openProjects(ctx) },
+        { label: t("settings.open"), run: () => ctx.layout.settings("opencode-projects") },
         { separator: true },
-        { label: t("settings.ide", { app: current.ide || t("settings.ideAuto") }), run: () => void setIdeDialog() },
+        { label: t("settings.open"), run: () => ctx.layout.settings("opencode-projects") },
+      { label: t("settings.ide", { app: current.ide || t("settings.ideAuto") }), run: () => void setIdeDialog() },
         { label: t("settings.addSection"), run: () => void addSection() },
         { label: t("settings.refresh"), run: () => void loadProjects() },
       ]
@@ -796,6 +838,7 @@ function renderPanel(ctx, configStore, options) {
         },
       },
       { separator: true },
+      { label: t("settings.open"), run: () => ctx.layout.settings("opencode-projects") },
       { label: t("settings.ide", { app: current.ide || t("settings.ideAuto") }), run: () => void setIdeDialog() },
       { label: t("settings.addSection"), run: () => void addSection() },
       { label: t("settings.refresh"), run: () => void loadProjects() },
@@ -1352,6 +1395,13 @@ function renderPanel(ctx, configStore, options) {
   ]
   const paintedNativeGroups = new WeakSet()
   const paintNativeGroups = (list) => {
+    if (!config().recolor) {
+      for (const group of document.querySelectorAll("[data-tab-group]")) {
+        if (group.closest("[data-opencode-projects]")) continue
+        for (const prop of PROJECT_COLOR_PROPS) group.style.removeProperty(prop)
+      }
+      return
+    }
     const byName = new Map()
     for (const project of list) {
       byName.set(project.name, project)
@@ -1429,6 +1479,81 @@ function renderPanel(ctx, configStore, options) {
 
 /* ---------------------------------------------------------------- plugin */
 
+function renderSettings(ctx, configStore) {
+  const config = () => parseConfig(configStore.value && configStore.value.data)
+  const update = (mutator) => configStore.set({ data: serializeConfig(mutator(config())) })
+  const row = (id, title, description, getValue, setValue) =>
+    createComponent(ctx.ui.SettingsRow, {
+      id,
+      title,
+      description,
+      children: createComponent(ctx.ui.Switch, {
+        label: title,
+        hideLabel: true,
+        get checked() {
+          return getValue()
+        },
+        onChange: setValue,
+      }),
+    })
+  const chooseIde = async () => {
+    const value = await ctx.dialogs.prompt({
+      title: ctx.t("ide.title"),
+      description: ctx.t("ide.description"),
+      placeholder: "code",
+      value: config().ide,
+    })
+    if (value === undefined) return
+    update((current) => setIde(current, value))
+  }
+  const ideRow = createComponent(ctx.ui.SettingsRow, {
+    id: "ide",
+    title: ctx.t("settings.ide.title"),
+    description: ctx.t("settings.ide.description"),
+    children: createComponent(ctx.ui.Button, {
+      variant: "neutral",
+      size: "small",
+      onClick: chooseIde,
+      get children() {
+        return config().ide || ctx.t("settings.ideAuto")
+      },
+    }),
+  })
+
+  return createComponent(ctx.ui.SettingsLayout, {
+    title: ctx.t("settings.page.title"),
+    description: ctx.t("settings.page.description"),
+    children: [
+      createComponent(ctx.ui.SettingsSection, {
+        title: ctx.t("settings.section.sidebar"),
+        children: [
+          row("left", ctx.t("settings.left.title"), ctx.t("settings.left.description"), () => config().left, (checked) => update((current) => setLeft(current, checked))),
+          row("newProject", ctx.t("settings.newProject.title"), ctx.t("settings.newProject.description"), () => config().newProject, (checked) =>
+            update((current) => ({ ...current, newProject: checked })),
+          ),
+        ],
+      }),
+      createComponent(ctx.ui.SettingsSection, {
+        title: ctx.t("settings.section.groups"),
+        children: [
+          row("recolor", ctx.t("settings.recolor.title"), ctx.t("settings.recolor.description"), () => config().recolor, (checked) =>
+            update((current) => ({ ...current, recolor: checked })),
+          ),
+        ],
+      }),
+      createComponent(ctx.ui.SettingsSection, {
+        title: ctx.t("settings.section.sessions"),
+        children: [
+          row("archived", ctx.t("settings.archived.title"), ctx.t("settings.archived.description"), () => config().show.archived, (checked) =>
+            update((current) => setShow(current, "archived", checked)),
+          ),
+          ideRow,
+        ],
+      }),
+    ],
+  })
+}
+
 function openProjects(ctx) {
   const session = ctx.sessions.current() || ctx.sessions.list()[0]
   if (!session) {
@@ -1472,14 +1597,18 @@ function mountLeftSidebar(ctx, configStore) {
     })
   })
   observer.observe(document.body, { childList: true, subtree: true })
-  ensure()
+  createEffect(() => {
+    enabled()
+    ensure()
+  })
   onCleanup(() => {
     observer.disconnect()
     block.remove()
   })
 }
 
-function mountProjectAction(ctx) {
+function mountProjectAction(ctx, configStore) {
+  const enabled = () => parseConfig(configStore.value && configStore.value.data).newProject
   let row
   const build = () => {
     const open = () => {
@@ -1518,6 +1647,10 @@ function mountProjectAction(ctx) {
     return node
   }
   const ensure = () => {
+    if (!enabled()) {
+      if (row) row.remove()
+      return
+    }
     const rows = Array.from(document.querySelectorAll('[data-slot="navigation-row"]')).filter((item) => !item.hasAttribute("data-opencode-projects"))
     const home = rows[0]
     if (!home) return
@@ -1534,7 +1667,10 @@ function mountProjectAction(ctx) {
     })
   })
   observer.observe(document.body, { childList: true, subtree: true })
-  ensure()
+  createEffect(() => {
+    enabled()
+    ensure()
+  })
   onCleanup(() => {
     observer.disconnect()
     if (row) row.remove()
@@ -1561,6 +1697,20 @@ module.exports = Plugin.define({
       render: () => renderPanel(ctx, configStore),
     }))
 
+    ctx.add(SettingsPage, () => ({
+      id: "opencode-projects",
+      title: ctx.t("settings.page.title"),
+      icon: "folder",
+      entries: [
+        { id: "left", title: ctx.t("settings.left.title"), description: ctx.t("settings.left.description") },
+        { id: "newProject", title: ctx.t("settings.newProject.title"), description: ctx.t("settings.newProject.description") },
+        { id: "recolor", title: ctx.t("settings.recolor.title"), description: ctx.t("settings.recolor.description") },
+        { id: "archived", title: ctx.t("settings.archived.title"), description: ctx.t("settings.archived.description") },
+        { id: "ide", title: ctx.t("settings.ide.title"), description: ctx.t("settings.ide.description") },
+      ],
+      render: () => renderSettings(ctx, configStore),
+    }))
+
     ctx.add(Command, () => ({
       id: "projects",
       title: ctx.t("command.title"),
@@ -1569,6 +1719,15 @@ module.exports = Plugin.define({
       slash: { name: "projects" },
       featured: false,
       run: () => openProjects(ctx),
+    }))
+
+    ctx.add(Command, () => ({
+      id: "projects-settings",
+      title: ctx.t("command.settings.title"),
+      description: ctx.t("command.settings.description"),
+      keywords: "projects настройки settings sidebar groups",
+      slash: { name: "projects-settings" },
+      run: () => ctx.layout.settings("opencode-projects"),
     }))
 
     ctx.add(MenuItem, () => ({
@@ -1580,7 +1739,7 @@ module.exports = Plugin.define({
     }))
 
     mountLeftSidebar(ctx, configStore)
-    mountProjectAction(ctx)
+    mountProjectAction(ctx, configStore)
   },
 })
 
