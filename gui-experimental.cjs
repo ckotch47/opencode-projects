@@ -1386,7 +1386,7 @@ function renderPanel(ctx, configStore, options) {
     onCleanup(() => stockObserver.disconnect())
   }
 
-  const root = el("div", { class: compact ? "flex max-h-[45vh] min-h-0 shrink-0 flex-col" : "flex h-full min-h-0 flex-col", style: compact ? "display: flex; flex-direction: column; max-height: 45vh; min-height: 0; flex-shrink: 0;" : "display: flex; flex-direction: column; height: 100%; min-height: 0;" }, header, list)
+  const root = el("div", { class: compact ? "flex max-h-[45vh] min-h-0 shrink-0 flex-col" : "flex h-full min-h-0 flex-col", style: compact ? "display: flex; flex-direction: column; max-height: 45vh; min-height: 0; flex-shrink: 0;" : "display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--v2-background-bg-base);" }, header, list)
   root.setAttribute("data-opencode-projects", compact ? "left" : "panel")
   if (compact) {
     createEffect(() => {
