@@ -1588,15 +1588,23 @@ function mountLeftSidebar(ctx, configStore) {
       mount.prepend(block)
     }
   }
+  const hideStale = () => {
+    for (const node of document.querySelectorAll('[data-opencode-projects="left"]')) {
+      if (node === block) continue
+      node.style.display = "none"
+    }
+  }
   const observer = new MutationObserver(() => {
     if (scheduled) return
     scheduled = true
     requestAnimationFrame(() => {
       scheduled = false
+      hideStale()
       ensure()
     })
   })
   observer.observe(document.body, { childList: true, subtree: true })
+  hideStale()
   onCleanup(() => {
     observer.disconnect()
     block.remove()
@@ -1662,9 +1670,16 @@ function mountProjectAction(ctx, configStore) {
       ensure()
     })
   })
+  const hideStale = () => {
+    for (const node of document.querySelectorAll('[data-opencode-projects="new-project"]')) {
+      if (node === row) continue
+      node.style.display = "none"
+    }
+  }
   observer.observe(document.body, { childList: true, subtree: true })
   createEffect(() => {
     enabled()
+    hideStale()
     ensure()
   })
   onCleanup(() => {
