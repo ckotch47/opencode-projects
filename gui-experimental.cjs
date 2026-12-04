@@ -1619,6 +1619,11 @@ function mountHomeProjectMenu(ctx, configStore) {
     const pinned = config().pinned.includes(project.key)
     content.textContent = pinned ? ctx.t("menu.unpin") : ctx.t("menu.pin")
     item.setAttribute("data-opencode-projects-pin", "true")
+    item.addEventListener("pointerenter", () => {
+      for (const node of menu.querySelectorAll("[data-highlighted]")) node.removeAttribute("data-highlighted")
+      item.setAttribute("data-highlighted", "")
+    })
+    item.addEventListener("pointerleave", () => item.removeAttribute("data-highlighted"))
     item.addEventListener("click", (event) => {
       event.preventDefault()
       event.stopPropagation()
