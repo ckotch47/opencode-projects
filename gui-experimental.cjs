@@ -1105,6 +1105,8 @@ function renderPanel(ctx, configStore, options) {
     })
     header.append(create)
     header.append(iconButton("more", t("menu.more"), (event) => buttonAt(event, projectMenu(project)), "size-5"))
+    // The app also uses tab-group-looking DOM; keep its handlers out of our row.
+    for (const type of ["pointerdown", "mousedown", "click"]) header.addEventListener(type, (event) => event.stopPropagation())
     header.addEventListener("contextmenu", (event) => {
       event.preventDefault()
       event.stopPropagation()
