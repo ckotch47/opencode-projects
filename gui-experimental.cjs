@@ -10,7 +10,7 @@
 
 const { Command, MenuItem, Panel, Plugin, SettingsPage } = require("@opencode/plugin/gui")
 const { Schema } = require("effect")
-const { createEffect, createSignal, onCleanup } = require("solid-js")
+const { createComponent, createEffect, createSignal, onCleanup } = require("solid-js")
 
 /* ---------------------------------------------------------------- config */
 
