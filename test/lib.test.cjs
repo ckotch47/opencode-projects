@@ -6,6 +6,7 @@ const gui = {
   Panel: { kind: "panel" },
   Command: { kind: "command" },
   MenuItem: { kind: "menu-item" },
+  TitlebarItem: { kind: "titlebar-item" },
 }
 const effect = {
   Schema: {
@@ -30,24 +31,36 @@ Module._load = function (request, parent, isMain) {
   return loads.call(this, request, parent, isMain)
 }
 
-const plugin = require("../gui-experimental.cjs")
+const pluginBundle = require("../gui-experimental.cjs")
+const plugin = pluginBundle.default || pluginBundle
 const t = plugin.__test
 if (!t) throw new Error("__test helpers are missing")
+assert.strictEqual(plugin.default, plugin)
+assert.strictEqual(plugin.__esModule, true)
 
 /* defaults and parsing */
 const empty = t.parseConfig("")
 assert.deepStrictEqual(empty.pinned, [])
 assert.deepStrictEqual(empty.sections, [])
 assert.deepStrictEqual(empty.show, { pinned: true, recent: true, groups: true, empty: true, archived: false })
-assert.strictEqual(empty.left, true)
-assert.strictEqual(empty.leftCollapsed, false)
-assert.strictEqual(empty.recolor, true)
-assert.strictEqual(t.setLeft(empty, false).left, false)
-assert.strictEqual(t.setLeftCollapsed(empty, true).leftCollapsed, true)
 assert.deepStrictEqual(t.parseConfig("not json").pinned, [])
 
 const roundtrip = t.parseConfig(t.serializeConfig({ ...empty, ide: "code" }))
 assert.strictEqual(roundtrip.ide, "code")
+const legacy = t.parseConfig(JSON.stringify({ left: false, leftCollapsed: true, recolor: false, pinned: [] }))
+assert.strictEqual(legacy.left, undefined)
+assert.strictEqual(legacy.leftCollapsed, undefined)
+assert.strictEqual(legacy.recolor, undefined)
+assert.deepStrictEqual(JSON.parse(t.serializeConfig(legacy)), {
+  pinned: [],
+  sections: [],
+  projectSection: {},
+  sessionGroups: {},
+  sessionGroup: {},
+  show: { pinned: true, recent: true, groups: true, empty: true, archived: false },
+  collapsed: {},
+  ide: "",
+})
 
 /* pinning */
 let config = t.togglePin(empty, "server\u0000p1")

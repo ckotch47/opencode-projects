@@ -78,12 +78,22 @@ function clickableContaining(root, text) {
   return found
 }
 
+function clickableByLabel(root, label) {
+  let found
+  walk(root, (node) => {
+    if (node.listeners && node.listeners.click && node.attrs && node.attrs["aria-label"] === label) found = node
+  })
+  return found
+}
+
 /* --- module shims -------------------------------------------------------- */
 const gui = {
   Plugin: { define: (definition) => definition },
   Panel: { kind: "panel" },
   Command: { kind: "command" },
   MenuItem: { kind: "menu-item" },
+  Style: { kind: "style" },
+  TitlebarItem: { kind: "titlebar-item" },
 }
 const effect = { Schema: { String: { kind: "string" }, Struct: (fields) => ({ kind: "struct", fields }) } }
 
@@ -124,7 +134,8 @@ Module._load = function (request, parent, isMain) {
   return loads.call(this, request, parent, isMain)
 }
 
-const plugin = require("../gui-experimental.cjs")
+const pluginBundle = require("../gui-experimental.cjs")
+const plugin = pluginBundle.default || pluginBundle
 const helpers = plugin.__test
 const messages = plugin.i18n.ru
 const t = (key, params) => {
@@ -136,15 +147,23 @@ const t = (key, params) => {
 
 /* --- fake app ------------------------------------------------------------ */
 const opened = []
+const registrations = []
+const layoutCalls = []
+let primaryProjects = [
+  { id: "p1", canonical: "/tmp/alpha", name: "alpha", icon: { color: "#e33" } },
+  { id: "p2", canonical: "/tmp/beta" },
+]
+let primaryFailure = false
+let secondaryFailure = false
 const server = {
   id: "sidecar",
   name: "Local",
   client: {
     project: {
-      list: async () => [
-        { id: "p1", canonical: "/tmp/alpha", name: "alpha", icon: { color: "#e33" } },
-        { id: "p2", canonical: "/tmp/beta" },
-      ],
+      list: async () => {
+        if (primaryFailure) throw new Error("primary unavailable")
+        return primaryProjects
+      },
     },
     session: {
       list: async () => ({
@@ -154,6 +173,19 @@ const server = {
         ],
       }),
     },
+  },
+}
+const secondary = {
+  id: "remote",
+  name: "Remote",
+  client: {
+    project: {
+      list: async () => {
+        if (secondaryFailure) throw new Error("remote unavailable")
+        return [{ id: "p3", canonical: "/tmp/gamma", name: "gamma" }]
+      },
+    },
+    session: { list: async () => ({ data: [] }) },
   },
 }
 const config = { value: { data: "" }, set(next) { this.value = next } }
@@ -166,7 +198,7 @@ const ctx = {
     current: () => ({ key: "sidecar\nses", id: "ses", server: { id: "sidecar" } }),
     list: () => [],
   },
-  layout: { side: { opened: () => true, toggle() {} }, open() {} },
+  layout: { side: { opened: () => false, toggle: (...args) => layoutCalls.push(["toggle", ...args]) }, open: (...args) => layoutCalls.push(["open", ...args]) },
   tabs: { open: (input) => opened.push(input) },
   desktop: { reveal: async () => true, installed: async () => false, launch: async () => {} },
   dialogs: { prompt: async () => undefined, confirm: async () => false },
@@ -177,9 +209,39 @@ const ctx = {
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 ;(async () => {
+  plugin.setup({
+    ...ctx,
+    add: (kind, definition) => registrations.push({ kind, definition }),
+  })
+  const footerStyle = registrations.find((item) => item.kind === gui.Style)
+  assert.ok(footerStyle, "Projects contributes footer spacing and hover styling")
+  assert.match(footerStyle.definition, /\[data-slot="vertical-tabs-footer"\]\{gap:8px\}/)
+  assert.match(footerStyle.definition, /aria-label="Проекты".*:hover,:focus-within\)\{width:1\.75rem!important\}/)
+  const titlebar = registrations.find((item) => item.kind === gui.TitlebarItem)
+  assert.ok(titlebar, "native Projects titlebar item should be registered")
+  const titlebarItem = titlebar.definition()
+  assert.strictEqual(titlebarItem.icon, "folder")
+  assert.strictEqual(titlebarItem.label, "")
+  assert.strictEqual(titlebarItem.title, "Проекты")
+  assert.strictEqual(titlebarItem.ariaLabel, "Проекты")
+  titlebarItem.run()
+  assert.deepStrictEqual(layoutCalls.map(([name]) => name), ["toggle", "open"])
+  assert.strictEqual(layoutCalls[1][1], "opencode-projects:projects")
+
   const root = helpers.renderPanel(ctx, config)
   if (!root || !root.children.length) throw new Error("panel rendered nothing")
   assert.ok(textOf(root).includes("Проекты"), "panel title is missing")
+  let search
+  walk(root, (node) => {
+    if (node.tagName === "input") search = node
+  })
+  assert.strictEqual(search && search.attrs["aria-label"], "Поиск проектов", "search must have a localized accessible name")
+  assert.match(search.className, /h-7.*border-v2-border-border-base.*focus-visible:outline/)
+  let title
+  walk(root, (node) => {
+    if (node.textContent === "Проекты") title = node
+  })
+  assert.ok(title && title.className.includes("text-[12px] font-medium"), "panel title follows compact family typography")
 
   await sleep(50)
   const rendered = textOf(root)
@@ -200,23 +262,33 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
   assert.strictEqual(opened.length, 1)
   assert.deepStrictEqual(opened[0], { server: "sidecar", id: "s1" }, "session should open")
 
-
-  // compact pinned block for the left sidebar
-  const pinnedConfig = {
-    value: { data: JSON.stringify({ pinned: ["sidecar\u0000p1"] }) },
-    set(next) { this.value = next },
+  const refreshCtx = {
+    ...ctx,
+    servers: {
+      list: () => ["sidecar", "remote"],
+      get: (id) => ({ sidecar: server, remote: secondary })[id],
+    },
   }
-  const compactRoot = helpers.renderPanel(ctx, pinnedConfig, { compact: true })
-  assert.ok(textOf(compactRoot).includes("Закреплённые"), "compact title is missing")
+  const refreshRoot = helpers.renderPanel(refreshCtx, { value: { data: "" }, set() {} })
   await sleep(50)
-  assert.ok(textOf(compactRoot).includes("alpha"), `pinned project is missing: ${textOf(compactRoot)}`)
-  assert.ok(!textOf(compactRoot).includes("beta"), "compact block must not list unpinned projects")
+  assert.ok(textOf(refreshRoot).includes("gamma"), "secondary server project should load")
+  primaryProjects = [{ id: "p1", canonical: "/tmp/alpha", name: "alpha updated", icon: { color: "#e33" } }]
+  secondaryFailure = true
+  const refresh = clickableByLabel(refreshRoot, t("settings.refresh"))
+  assert.ok(refresh, "refresh control should be available")
+  for (const handler of refresh.listeners.click) handler()
+  await sleep(50)
+  assert.ok(textOf(refreshRoot).includes("alpha updated"), "successful server refresh should replace its project list")
+  assert.ok(textOf(refreshRoot).includes("gamma"), "partial refresh must retain projects from a failed server")
+  assert.ok(textOf(refreshRoot).includes(t("state.partial")), "partial refresh failure should remain visible")
 
-  const compactAlpha = clickableContaining(compactRoot, "alpha")
-  if (!compactAlpha) throw new Error("compact alpha row is not clickable")
-  for (const handler of compactAlpha.listeners.click) handler()
+  primaryFailure = true
+  for (const handler of refresh.listeners.click) handler()
   await sleep(50)
-  assert.ok(textOf(compactRoot).includes("First task"), `compact sessions did not expand: ${textOf(compactRoot)}`)
+  assert.ok(textOf(refreshRoot).includes("alpha updated"), "total refresh failure must retain prior projects")
+  assert.ok(textOf(refreshRoot).includes("gamma"), "total refresh failure must retain every server's prior projects")
+  primaryFailure = false
+  secondaryFailure = false
 
   console.log("OK opencode-projects panel")
   process.exit(0)

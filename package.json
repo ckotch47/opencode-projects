@@ -18,7 +18,14 @@
     "./gui-experimental": "./gui-experimental.cjs"
   },
   "scripts": {
-    "test": "node test/lib.test.cjs && node test/panel.test.cjs"
+    "build": "vite build",
+    "test": "npm run build && node test/lib.test.cjs && node test/panel.test.cjs"
+  },
+  "devDependencies": {
+    "@opencode/plugin": "2.4.5",
+    "solid-js": "1.9.17",
+    "vite": "6.4.6",
+    "vite-plugin-solid": "2.11.10"
   },
   "engines": {
     "node": ">=18"
