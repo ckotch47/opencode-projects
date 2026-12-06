@@ -55,6 +55,7 @@ assert.deepStrictEqual(JSON.parse(t.serializeConfig(legacy)), {
   pinned: [],
   sections: [],
   projectSection: {},
+  projectOrder: [],
   sessionGroups: {},
   sessionGroup: {},
   show: { pinned: true, recent: true, groups: true, empty: true, archived: false },
@@ -84,6 +85,25 @@ let grouped = t.groupProjects(projects, config)
 assert.deepStrictEqual(grouped.pinned, [])
 assert.deepStrictEqual(grouped.sections[0].projects.map((project) => project.name), ["alpha"])
 assert.deepStrictEqual(grouped.unsorted.map((project) => project.name), ["beta", "gamma"])
+
+/* Manual order persists across reloads and remains server-scoped. */
+const secondSection = t.createSection(config, "Later").section
+let orderedConfig = { ...config, sections: [...config.sections, secondSection] }
+orderedConfig = t.reorderProject(orderedConfig, "server\u0000p3", "server\u0000p1", section.id)
+grouped = t.groupProjects(projects, orderedConfig)
+assert.deepStrictEqual(grouped.sections[0].projects.map((project) => project.key), ["server\u0000p3", "server\u0000p1"])
+const persistedOrder = t.parseConfig(t.serializeConfig(orderedConfig))
+assert.deepStrictEqual(t.groupProjects(projects, persistedOrder).sections[0].projects.map((project) => project.key), ["server\u0000p3", "server\u0000p1"])
+orderedConfig = t.reorderProject(orderedConfig, "server\u0000p2", undefined, secondSection.id)
+assert.strictEqual(t.groupProjects(projects, orderedConfig).sections[1].projects[0].key, "server\u0000p2", "empty section accepts a project drop")
+orderedConfig = t.togglePin(orderedConfig, "server\u0000p3")
+orderedConfig = t.reorderProject(orderedConfig, "server\u0000p3", "server\u0000p1", section.id)
+assert.ok(!orderedConfig.pinned.includes("server\u0000p3"), "moving a pinned project into a section unpins it")
+const multiServer = [{ key: "remote\u0000p3", name: "same project id" }, ...projects]
+assert.ok(!t.groupProjects(multiServer, persistedOrder).sections[0].projects.some((project) => project.key === "remote\u0000p3"))
+const reorderedSections = t.reorderSection(orderedConfig, secondSection.id, section.id)
+assert.deepStrictEqual(reorderedSections.sections.map((item) => item.id), [secondSection.id, section.id])
+assert.deepStrictEqual(t.reorderSection(orderedConfig, "missing", section.id), orderedConfig, "unknown section reorder is a no-op")
 
 config = t.togglePin(config, "server\u0000p2")
 grouped = t.groupProjects(projects, config)

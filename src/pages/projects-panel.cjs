@@ -2,7 +2,7 @@
 const { createEffect, createSignal, onCleanup } = require("solid-js")
 const {
   parseConfig, serializeConfig, togglePin, createSection, renameSection, removeSection,
-  moveProject, createSessionGroup, renameSessionGroup, removeSessionGroup, moveSession,
+  moveProject, reorderProject, reorderSection, createSessionGroup, renameSessionGroup, removeSessionGroup, moveSession,
   toggleCollapsed, setShow, setIde, groupProjects, groupSessions, basename, projectKey, sessionKey,
 } = require("../entities/projects/config.cjs")
 
@@ -348,6 +348,45 @@ function renderPanel(ctx, configStore) {
     { label: t("section.delete"), danger: true, run: () => void deleteSectionDialog(section) },
   ]
 
+  const projectDrop = (event, targetKey, sectionId) => {
+    const key = event.dataTransfer && event.dataTransfer.getData("text/opencode-project")
+    if (!key || key === targetKey) return
+    event.preventDefault()
+    event.stopPropagation()
+    updateConfig((value) => reorderProject(value, key, targetKey, sectionId || ""))
+  }
+
+  const moveProjectByKeyboard = (project, direction, current) => {
+    const groups = groupProjects(projects(), current)
+    const sectionId = current.pinned.includes(project.key) ? "" : current.projectSection[project.key] || ""
+    const group = current.pinned.includes(project.key)
+      ? groups.pinned
+      : sectionId
+        ? (groups.sections.find((entry) => entry.section.id === sectionId) || {}).projects || []
+        : groups.unsorted
+    const index = group.findIndex((item) => item.key === project.key)
+    const targetIndex = index + direction
+    if (index < 0 || targetIndex < 0 || targetIndex >= group.length) return
+    const target = direction < 0 ? group[targetIndex].key : group[targetIndex + 1] && group[targetIndex + 1].key
+    updateConfig((value) => {
+      if (current.pinned.includes(project.key)) {
+        const pinned = value.pinned.filter((key) => key !== project.key)
+        const before = target ? pinned.indexOf(target) : -1
+        pinned.splice(before < 0 ? pinned.length : before, 0, project.key)
+        return { ...value, pinned }
+      }
+      return reorderProject(value, project.key, target, sectionId)
+    })
+  }
+
+  const moveSectionByKeyboard = (section, direction, current) => {
+    const index = current.sections.findIndex((item) => item.id === section.id)
+    const targetIndex = index + direction
+    if (index < 0 || targetIndex < 0 || targetIndex >= current.sections.length) return
+    const target = direction < 0 ? current.sections[targetIndex].id : current.sections[targetIndex + 1] && current.sections[targetIndex + 1].id
+    updateConfig((value) => reorderSection(value, section.id, target))
+  }
+
   const groupMenu = (project, group) => [
     { label: t("group.rename"), run: () => void renameGroupDialog(project, group) },
     { label: t("group.delete"), danger: true, run: () => void deleteGroupDialog(project, group) },
@@ -623,10 +662,22 @@ function renderPanel(ctx, configStore) {
     const rail = `color-mix(in srgb, ${color} 55%, transparent)`
     const box = el("div", { "data-tab-group": "", "data-orientation": "vertical", style: `--tab-group-rail: ${rail};` })
     const header = el("div", {
+      draggable: "true",
       "data-tab-group-header": "",
       "data-orientation": "vertical",
       class: "group/group-row relative flex w-full min-w-0 shrink-0 select-none items-center gap-1.5 rounded-[6px]",
       style: colorVars(color),
+    })
+    header.addEventListener("dragstart", (event) => {
+      if (event.dataTransfer) {
+        event.dataTransfer.setData("text/opencode-project", project.key)
+        event.dataTransfer.effectAllowed = "move"
+      }
+    })
+    header.addEventListener("dragover", (event) => event.preventDefault())
+    header.addEventListener("drop", (event) => {
+      const ownerSection = current.pinned.includes(project.key) ? "" : current.projectSection[project.key] || ""
+      projectDrop(event, project.key, ownerSection)
     })
     const main = el(
       "button",
@@ -681,6 +732,11 @@ function renderPanel(ctx, configStore) {
       create.style.pointerEvents = "none"
     })
     header.append(create)
+    const moveUp = iconButton("chevron", t("project.moveUp"), () => moveProjectByKeyboard(project, -1, current), "size-5")
+    moveUp.setAttribute("aria-label", t("project.moveUp"))
+    const moveDown = iconButton("chevronDown", t("project.moveDown"), () => moveProjectByKeyboard(project, 1, current), "size-5")
+    moveDown.setAttribute("aria-label", t("project.moveDown"))
+    header.append(moveUp, moveDown)
     header.append(iconButton("more", t("menu.more"), (event) => buttonAt(event, projectMenu(project)), "size-5"))
     // The app also uses tab-group-looking DOM; keep its handlers out of our row.
     for (const type of ["pointerdown", "mousedown", "click"]) header.addEventListener(type, (event) => event.stopPropagation())
@@ -695,11 +751,33 @@ function renderPanel(ctx, configStore) {
   }
 
   const renderSection = (id, title, items, current, expandedSet, section) => {
-    const box = el("div", { class: "mb-1" })
+    const targetSection = section ? section.id : ""
+    const box = el("div", {
+      class: "mb-1",
+      ondragover: (event) => event.preventDefault(),
+      ondrop: (event) => projectDrop(event, undefined, targetSection),
+    })
     const collapsed = Boolean(current.collapsed[id])
     const header = el(
       "div",
-      { class: "group/section flex items-center gap-1 rounded-[6px] pr-1 hover:bg-v2-overlay-simple-overlay-hover" },
+      {
+        class: "group/section flex items-center gap-1 rounded-[6px] pr-1 hover:bg-v2-overlay-simple-overlay-hover",
+        draggable: section ? "true" : undefined,
+        ondragstart: section ? (event) => {
+          if (event.dataTransfer) {
+            event.dataTransfer.setData("text/opencode-section", section.id)
+            event.dataTransfer.effectAllowed = "move"
+          }
+        } : undefined,
+        ondragover: section ? (event) => event.preventDefault() : undefined,
+        ondrop: section ? (event) => {
+          const movedId = event.dataTransfer && event.dataTransfer.getData("text/opencode-section")
+          if (!movedId || movedId === section.id) return
+          event.preventDefault()
+          event.stopPropagation()
+          updateConfig((value) => reorderSection(value, movedId, section.id))
+        } : undefined,
+      },
       el(
         "button",
         {
@@ -713,6 +791,9 @@ function renderPanel(ctx, configStore) {
       ),
     )
     if (section) {
+      const moveUp = iconButton("chevron", t("section.moveUp"), () => moveSectionByKeyboard(section, -1, current), "size-5")
+      const moveDown = iconButton("chevronDown", t("section.moveDown"), () => moveSectionByKeyboard(section, 1, current), "size-5")
+      header.append(moveUp, moveDown)
       header.append(iconButton("more", t("menu.more"), (event) => buttonAt(event, sectionMenu(section)), "size-5"))
     }
     box.append(header)

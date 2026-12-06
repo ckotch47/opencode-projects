@@ -5,6 +5,7 @@ const DEFAULTS = {
   pinned: [],
   sections: [],
   projectSection: {},
+  projectOrder: [],
   sessionGroups: {},
   sessionGroup: {},
   show: { pinned: true, recent: true, groups: true, empty: true, archived: false },
@@ -63,6 +64,7 @@ function normalizeConfig(raw) {
           .map((section) => ({ id: section.id, name: section.name }))
       : [],
     projectSection,
+    projectOrder: Array.isArray(data.projectOrder) ? data.projectOrder.filter((item) => typeof item === "string") : [],
     sessionGroups,
     sessionGroup,
     show: {
@@ -123,7 +125,27 @@ function moveProject(config, key, sectionId) {
   const exists = sectionId && config.sections.some((section) => section.id === sectionId)
   if (exists) projectSection[key] = sectionId
   else delete projectSection[key]
-  return { ...config, projectSection }
+  return { ...config, projectSection, pinned: exists ? config.pinned.filter((item) => item !== key) : config.pinned }
+}
+
+function reorderProject(config, key, targetKey, sectionId) {
+  const moved = moveProject(config, key, sectionId)
+  const order = moved.projectOrder.filter((item) => item !== key)
+  const targetIndex = targetKey ? order.indexOf(targetKey) : -1
+  if (targetIndex < 0) order.push(key)
+  else order.splice(targetIndex, 0, key)
+  return { ...moved, pinned: moved.pinned.filter((item) => item !== key), projectOrder: order }
+}
+
+function reorderSection(config, sectionId, targetId) {
+  if (sectionId === targetId) return config
+  const sections = [...config.sections]
+  const from = sections.findIndex((section) => section.id === sectionId)
+  const to = sections.findIndex((section) => section.id === targetId)
+  if (from < 0 || to < 0) return config
+  const [section] = sections.splice(from, 1)
+  sections.splice(to, 0, section)
+  return { ...config, sections }
 }
 
 function createSessionGroup(config, pkey, name) {
@@ -182,11 +204,17 @@ function groupProjects(projects, config) {
   const pinnedProjects = showPinned ? projects.filter((project) => pinned.has(project.key)) : []
   const rest = showPinned ? projects.filter((project) => !pinned.has(project.key)) : projects
   const known = new Set(config.sections.map((section) => section.id))
+  const order = new Map(config.projectOrder.map((key, index) => [key, index]))
+  const ordered = (items) => items.sort((left, right) =>
+    (order.get(left.key) ?? Number.MAX_SAFE_INTEGER) - (order.get(right.key) ?? Number.MAX_SAFE_INTEGER)
+    || left.name.localeCompare(right.name),
+  )
+  ordered(pinnedProjects)
   const sections = config.sections.map((section) => ({
     section,
-    projects: rest.filter((project) => config.projectSection[project.key] === section.id),
+    projects: ordered(rest.filter((project) => config.projectSection[project.key] === section.id)),
   }))
-  const unsorted = rest.filter((project) => !known.has(config.projectSection[project.key]))
+  const unsorted = ordered(rest.filter((project) => !known.has(config.projectSection[project.key])))
   return {
     pinned: pinnedProjects,
     sections: config.show.empty ? sections : sections.filter((section) => section.projects.length > 0),
@@ -220,6 +248,6 @@ function basename(path) {
 module.exports = {
   normalizeConfig, parseConfig, serializeConfig, togglePin, createSection, renameSection,
   removeSection, moveProject, createSessionGroup, renameSessionGroup, removeSessionGroup,
-  moveSession, toggleCollapsed, setShow, setIde, groupProjects, groupSessions, basename,
+  reorderProject, reorderSection, moveSession, toggleCollapsed, setShow, setIde, groupProjects, groupSessions, basename,
   projectKey, sessionKey,
 }

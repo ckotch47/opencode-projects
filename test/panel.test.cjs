@@ -85,6 +85,16 @@ function clickableByLabel(root, label) {
   })
   return found
 }
+function labeledProject(root, name, label) {
+  let found
+  walk(root, (node) => {
+    if (!node.attrs || !Object.hasOwn(node.attrs, "data-tab-group-header") || !textOf(node).includes(name)) return
+    walk(node, (child) => {
+      if (child.attrs && child.attrs["aria-label"] === label) found = child
+    })
+  })
+  return found
+}
 
 /* --- module shims -------------------------------------------------------- */
 const gui = {
@@ -188,7 +198,12 @@ const secondary = {
     session: { list: async () => ({ data: [] }) },
   },
 }
-const config = { value: { data: "" }, set(next) { this.value = next } }
+let panelConfig = helpers.parseConfig("")
+const sectionOne = helpers.createSection(panelConfig, "Section one")
+panelConfig = helpers.createSection(sectionOne.config, "Section two").config
+panelConfig = helpers.moveProject(panelConfig, "sidecar\u0000p1", sectionOne.section.id)
+panelConfig = helpers.moveProject(panelConfig, "sidecar\u0000p2", sectionOne.section.id)
+const config = { value: { data: helpers.serializeConfig(panelConfig) }, set(next) { this.value = next } }
 const ctx = {
   id: "opencode-projects",
   t,
@@ -247,6 +262,17 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
   const rendered = textOf(root)
   assert.ok(rendered.includes("alpha"), `project alpha is missing: ${rendered}`)
   assert.ok(rendered.includes("beta"), `project beta is missing: ${rendered}`)
+  assert.ok(clickableByLabel(root, t("project.moveUp")), "projects expose a localized keyboard move-up control")
+  assert.ok(clickableByLabel(root, t("project.moveDown")), "projects expose a localized keyboard move-down control")
+  assert.ok(clickableByLabel(root, t("section.moveUp")), "sections expose a localized keyboard move-up control")
+  assert.ok(clickableByLabel(root, t("section.moveDown")), "sections expose a localized keyboard move-down control")
+  const projectDown = labeledProject(root, "alpha", t("project.moveDown"))
+  assert.strictEqual(projectDown.attrs["aria-label"], "Переместить проект ниже", "keyboard controls have localized accessible names")
+  for (const handler of projectDown.listeners.click) handler()
+  assert.ok(helpers.parseConfig(config.value.data).projectOrder.includes("sidecar\u0000p1"), "keyboard project action persists ordering")
+  const sectionUp = clickableByLabel(root, t("section.moveUp"))
+  for (const handler of sectionUp.listeners.click) handler()
+  assert.deepStrictEqual(helpers.parseConfig(config.value.data).sections.map((item) => item.name), ["Section two", "Section one"], "keyboard section action persists ordering")
 
   const alphaRow = clickableContaining(root, "alpha")
   if (!alphaRow) throw new Error("alpha row is not clickable")
